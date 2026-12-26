@@ -123,16 +123,24 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
         bail!("paquete.json habla de {s}, pero no está en la carpeta.");
     }
     let modrinth = busca_modrinth(sha1s.values().collect())?;
+    let curseforge = busca_curseforge(&p, &rutas, juego)?;
 
     let mut archivos = vec![];
     let mut sin_fuente = vec![];
     let mut propios = vec![];
+    let mut a_mano = vec![];
     for ruta in &rutas {
         let real = juego.join(ruta);
         let sha256 = huella(&real)?;
         let origen = match p.fuentes.get(ruta) {
             Some(Fuente::Url(u)) => Origen::Url(u.clone()),
-            Some(Fuente::Pagina(u)) => Origen::Pagina(u.clone()),
+            Some(Fuente::Pagina(u)) => match curseforge.get(ruta) {
+                Some(directo) => Origen::Url(directo.clone()),
+                None => {
+                    a_mano.push(ruta.clone());
+                    Origen::Pagina(u.clone())
+                }
+            },
             Some(Fuente::Propio) => {
                 propios.push((real.clone(), sha256.clone()));
                 Origen::Url(format!("{}{sha256}", p.base_propios))
@@ -176,6 +184,9 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
         fs::copy(de, salida.join(sha))?;
     }
     fs::write(salida.join("actualizacion.json"), serde_json::to_vec(&Sobre { datos, firma })?)?;
+    if !a_mano.is_empty() {
+        println!("Quedan {} para bajar a mano:\n  {}", a_mano.len(), a_mano.join("\n  "));
+    }
     println!("Lista: {} archivos. Sube todo lo que hay en {}", m.archivos.len(), salida.display());
     Ok(())
 }
@@ -206,4 +217,56 @@ fn busca_modrinth(sha1s: Vec<&String>) -> Result<HashMap<String, String>> {
             Some((h, f.url))
         })
         .collect())
+}
+
+/// Con una clave de CurseForge, cambia las páginas por descargas directas. La
+/// clave solo se usa aquí, al publicar: nunca llega al launcher. Si el autor
+/// bloqueó su mod para otros programas, CurseForge no da enlace y queda a mano.
+fn busca_curseforge(p: &Paquete, rutas: &[String], juego: &Path) -> Result<HashMap<String, String>> {
+    #[derive(Deserialize)]
+    struct Respuesta {
+        data: Vec<Fichero>,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Fichero {
+        id: u64,
+        download_url: Option<String>,
+        hashes: Vec<Hash>,
+    }
+    #[derive(Deserialize)]
+    struct Hash {
+        value: String,
+    }
+    let clave = std::env::var("CURSEFORGE_API_KEY").unwrap_or_default();
+    let ids: HashMap<u64, &String> = rutas
+        .iter()
+        .filter_map(|r| match p.fuentes.get(r)? {
+            Fuente::Pagina(u) if u.starts_with("https://www.curseforge.com/") => {
+                Some((u.rsplit_once("/files/")?.1.trim_end_matches('/').parse().ok()?, r))
+            }
+            _ => None,
+        })
+        .collect();
+    if clave.is_empty() || ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let api = std::env::var("ZAZA_CURSEFORGE").unwrap_or("https://api.curseforge.com".into());
+    let r: Respuesta = ureq::post(format!("{api}/v1/mods/files"))
+        .header("x-api-key", clave.trim())
+        .send_json(serde_json::json!({ "fileIds": ids.keys().collect::<Vec<_>>() }))
+        .context("CurseForge no aceptó la consulta. Revisa CURSEFORGE_API_KEY")?
+        .body_mut()
+        .read_json()?;
+    let mut v = HashMap::new();
+    for f in r.data {
+        let (Some(ruta), Some(url)) = (ids.get(&f.id), f.download_url) else { continue };
+        let sha1 = hex(&Sha1::digest(fs::read(juego.join(ruta))?));
+        if f.hashes.iter().any(|h| h.value.eq_ignore_ascii_case(&sha1)) {
+            v.insert(ruta.to_string(), url.replace(' ', "%20"));
+        } else {
+            println!("Ojo: {ruta} no es el mismo archivo que está en su página.");
+        }
+    }
+    Ok(v)
 }

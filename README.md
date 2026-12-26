@@ -29,6 +29,8 @@ Guarda `zaza.privada` en la carpeta actual y muestra la clave pública, que va e
 
 3. Sube todo lo que quedó en `salida` a una Release nueva.
 
+Con una clave de la API de CurseForge en la variable `CURSEFORGE_API_KEY`, los mods de CurseForge también se bajan solos. La clave se usa solo en este paso y no va dentro del launcher. Se pide en [console.curseforge.com](https://console.curseforge.com).
+
 Lo que está en Modrinth se encuentra solo. Cada mod que no esté ahí va en `fuentes`, con `{"pagina": "..."}` si se baja a mano, `{"url": "..."}` si tiene descarga directa, o `"propio"` si se sube con la Release. Las configuraciones solo se comparten si se nombran en `incluir`, porque las del servidor pueden tener claves.
 
 ## Compilar
