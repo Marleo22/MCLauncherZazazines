@@ -29,7 +29,8 @@ menu_background {
   instance_identifier = a589adb8-87ee-4956-9556-b496d119b1ec-1792524318658
   background_type = image
   show_background = true
-  image_path = [source:local]/config/fancymenu/assets/zaza-fondo.jpg
+  image_path = [source:local]/config/fancymenu/assets/zaza-fondo.apng
+  fallback_path = [source:local]/config/fancymenu/assets/zaza-fondo.jpg
   slide = false
   repeat_texture = false
   parallax = false

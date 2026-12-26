@@ -5,6 +5,7 @@
 El diseño parte del menú de Bosses World; las frases están en menu/frases.txt.
 """
 import argparse
+import io
 import json
 import re
 import struct
@@ -64,6 +65,82 @@ def fondo():
     return Image.open(UI / "img/escena.jpg").convert("RGB").resize((1920, 1080), Image.LANCZOS)
 
 
+# Fondo animado: media resolución y pocos cuadros, unos 50 MB de memoria de video.
+CUADROS, MS = 24, 125
+CHISPAS = [(296, 47), (422, 293), (92, 545), (334, 673), (910, 751), (1015, 421), (1797, 460), (1870, 649), (1677, 736), (471, 757)]
+
+
+def viva(F):
+    """La rata respira, mece la cabeza y mueve la cola; brillan lentes, brasas y fuego. Todo da la vuelta justo."""
+    import numpy as np
+    from scipy.ndimage import gaussian_filter, map_coordinates
+
+    A = np.asarray(F).astype(np.float32)
+    h, w = A.shape[:2]
+    Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
+
+    def zona(puntos, suave):
+        i = Image.new("L", (w // 4, h // 4))
+        ImageDraw.Draw(i).polygon([(x / 4, y / 4) for x, y in puntos], fill=255)
+        z = gaussian_filter(np.asarray(i, np.float32) / 255, suave / 4)
+        return np.asarray(Image.fromarray(z).resize((w, h), Image.BILINEAR))
+
+    # La espada va con la cabeza: así su borde no se dobla.
+    cabeza = zona([(1090, 60), (1500, 0), (1700, 20), (1900, 150), (1900, 330), (1620, 420), (1500, 400), (1250, 430), (1160, 330)], 38)
+    torso = zona([(940, 370), (1250, 400), (1620, 380), (1800, 470), (1800, 700), (1620, 720), (1200, 720), (1050, 700), (940, 600)], 45)
+    cola = zona([(1690, 720), (1900, 720), (1900, 900), (1690, 900)], 28)
+    rojo = zona([(1218, 238), (1303, 220), (1307, 284), (1222, 301)], 3)
+    azul = zona([(1381, 200), (1474, 180), (1479, 238), (1387, 258)], 3)
+    luces = []
+    for x, y in [(202, 645), (592, 785), (1120, 738)]:
+        luces.append(np.exp(-(((X - x) / 60) ** 2 + ((Y - y) / 60) ** 2)))
+    # Quita las brasas dibujadas para que suban de verdad.
+    B = A.copy()
+    for x, y in CHISPAS:
+        t = 26
+        y0, y1, x0, x1 = max(0, y - t), y + t, max(0, x - t), min(w, x + t)
+        s = np.linspace(0, 1, x1 - x0)[None, :, None]
+        relleno = B[y0:y1, x0:x0 + 1] * (1 - s) + B[y0:y1, x1 - 1:x1] * s
+        B[y0:y1, x0:x1] = gaussian_filter(relleno, (4, 0, 0))
+    cuadros = []
+    for n in range(CUADROS):
+        f = n / CUADROS
+        a = 2 * np.pi * f
+        aire = np.sin(a)
+        giro = np.radians(1.1) * np.sin(a - 0.9)
+        dx = cabeza * (-(Y - 420) * giro) + cola * 9 * np.sin(a + (Y - 720) / 110)
+        dy = cabeza * ((X - 1420) * giro - 5 * aire) - torso * 5 * aire * (1 - cabeza)
+        C = np.stack([map_coordinates(B[..., c], [Y - dy, X - dx], order=1, mode="nearest") for c in range(3)], -1)
+
+        def sigue(z):
+            return map_coordinates(z, [Y - dy, X - dx], order=1)[..., None]
+
+        # Un brillo cruza los dos lentes una vez por vuelta.
+        raya = np.exp(-(((X + 0.45 * (Y - 240)) - (1130 + 900 * f)) / 16) ** 2)[..., None]
+        lentes = sigue(rojo) + sigue(azul)
+        C += lentes * (raya * 150 + C * 0.13 * np.sin(2 * a)[None])
+        for k, luz in enumerate(luces):
+            C += C * luz[..., None] * (0.28 * np.sin(a * (3 + k) + k) + 0.12 * np.sin(a * 7 + 2 * k))
+        # El jefe del fondo parpadea.
+        if n in (15, 16):
+            for x, y in [(821, 202), (865, 197)]:
+                tapa = np.clip(1.6 - np.hypot(X - x, Y - y) / 16, 0, 1)[..., None]
+                C = C * (1 - tapa) + C[y + 34, x] * tapa
+        for k, (x, y) in enumerate(CHISPAS):
+            g = (f + k * 0.37) % 1
+            px, py = x + 12 * np.sin(2 * np.pi * (g + k * 0.2)), y + 45 - 90 * g
+            brillo = np.sin(np.pi * g) ** 0.7
+            lado = 7 if k % 3 else 9
+            halo = np.exp(-(((X - px) / 20) ** 2 + ((Y - py) / 20) ** 2))[..., None]
+            C += halo * brillo * np.array([95, 28, 10])
+            nucleo = (np.clip(lado + .5 - abs(X - px), 0, 1) * np.clip(lado + .5 - abs(Y - py), 0, 1))[..., None] * brillo
+            C = C * (1 - nucleo) + nucleo * np.array([255, 150, 88])
+        i = Image.fromarray(np.clip(C, 0, 255).astype(np.uint8)).resize((w // 2, h // 2), Image.LANCZOS)
+        # Solo tonos pares: no se nota y pesa bastante menos.
+        cuadros.append((Image.fromarray(np.asarray(i) & 0xFE), MS))
+    return cuadros
+
+
 ESPADA = """
 .........aa
 ........aba
@@ -108,20 +185,28 @@ def cuadro(nombre, i):
 
 
 def apng(cuadros, salida):
-    """Guarda (imagen, ms) con cuadros completos: así no depende de cómo mezcle el juego."""
+    """Guarda (imagen, ms) con cuadros completos: el juego no mezcla cuadros parciales."""
     w, h = cuadros[0][0].size
     sec, partes = 0, []
 
     def trozo(tipo, d):
         partes.append(struct.pack(">I", len(d)) + tipo + d + struct.pack(">I", zlib.crc32(tipo + d)))
 
-    trozo(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-    trozo(b"acTL", struct.pack(">II", len(cuadros), 0))
     for i, (im, ms) in enumerate(cuadros):
+        # Pillow comprime cada cuadro y de ahí se toman la cabecera y los datos.
+        s = io.BytesIO()
+        im.save(s, "PNG", optimize=True)
+        crudo, k, d = s.getvalue(), 8, b""
+        while k < len(crudo):
+            n, tipo = struct.unpack(">I4s", crudo[k:k + 8])
+            if tipo == b"IHDR" and i == 0:
+                trozo(b"IHDR", crudo[k + 8:k + 8 + n])
+                trozo(b"acTL", struct.pack(">II", len(cuadros), 0))
+            elif tipo == b"IDAT":
+                d += crudo[k + 8:k + 8 + n]
+            k += n + 12
         trozo(b"fcTL", struct.pack(">IIIIIHHBB", sec, w, h, 0, 0, ms, 1000, 0, 0))
         sec += 1
-        b = im.tobytes()
-        d = zlib.compress(b"".join(b"\0" + b[y * w * 4:(y + 1) * w * 4] for y in range(h)), 9)
         if i == 0:
             trozo(b"IDAT", d)
         else:
@@ -270,7 +355,9 @@ def diseno(zip_):
         return dict(zip(("x", "y", "width", "height"), r))
 
     t = t.replace("\r\n", "\n")
-    t = cambia(t, "[source:local]test2.jpg", image_path=f"[source:local]{en}zaza-fondo.jpg")
+    t = cambia(t, "[source:local]test2.jpg", image_path=f"[source:local]{en}zaza-fondo.apng\n"
+               # El fijo se ve mientras carga el animado.
+               f"  fallback_path = [source:local]{en}zaza-fondo.jpg")
     t = cambia(t, "[source:local]bossespng.png", source=f"[source:local]{en}zaza-logo.png", **lugar(LOGO))
     frases = '{"placeholder":"randomtext","values":{"source":"%szaza-frases.txt","interval":"%d"}}' % (en, CADA)
     t = cambia(t, "source = Defeat them all.", source=frases, rotation=f"{GIRO}.0", scale="1.2", **lugar(FRASE))
@@ -329,9 +416,12 @@ if __name__ == "__main__":
     p.add_argument("--frase", default=(SAL / "frases.txt").read_text(encoding="utf-8").splitlines()[0])
     p.add_argument("--encima", type=int, nargs="*", default=[])
     p.add_argument("--abierto", action="store_true")
+    p.add_argument("--fondo", action="store_true", help="rehace el fondo animado (tarda un minuto; pide numpy y scipy)")
     a = p.parse_args()
     F, L = fondo(), logo()
     F.save(SAL / "fondo.jpg", quality=90)
+    if a.fondo or not (SAL / "fondo.apng").exists():
+        apng(viva(F), SAL / "fondo.apng")
     L.save(SAL / "logo.png", optimize=True)
     B = botones()
     for n, i in B.items():
@@ -339,7 +429,7 @@ if __name__ == "__main__":
             apng(i, SAL / f"{n}.apng")
         else:
             i.save(SAL / f"{n}.png", optimize=True)
-    van = {f: f"config/fancymenu/assets/zaza-{f}" for f in ["fondo.jpg", "logo.png", "frases.txt", *(f"{n}{extension(i)}" for n, i in B.items())]}
+    van = {f: f"config/fancymenu/assets/zaza-{f}" for f in ["fondo.jpg", "fondo.apng", "logo.png", "frases.txt", *(f"{n}{extension(i)}" for n, i in B.items())]}
     van["menu.txt"] = "config/fancymenu/customization/tewst44.txt"
     (SAL / "archivos.json").write_text(json.dumps(van, indent=2) + "\n")
     if a.modpack:
