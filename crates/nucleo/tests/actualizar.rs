@@ -455,7 +455,7 @@ fn quien_no_tiene_el_modpack_recibe_sus_configuraciones() {
     assert!(t.m.al_dia(&m).unwrap().0);
     // Una sola vez: después las configuraciones son del jugador.
     t.pon("config/a.toml", "cambiado por el jugador");
-    t.publica(vec![a]);
+    let m = t.publica(vec![a]);
     t.corre(false).unwrap();
     assert_eq!(t.lee("config/a.toml").unwrap(), "cambiado por el jugador");
     // Quien lo puso con la 0.1.5 recibe las imágenes sin perder sus cambios.
