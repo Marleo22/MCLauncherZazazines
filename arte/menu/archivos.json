@@ -1,6 +1,7 @@
 {
   "fondo.jpg": "config/fancymenu/assets/zaza-fondo.jpg",
   "fondo.apng": "config/fancymenu/assets/zaza-fondo.apng",
+  "fondo-hd.apng": "config/fancymenu/assets/zaza-fondo-hd.apng",
   "logo.png": "config/fancymenu/assets/zaza-logo.png",
   "frases.txt": "config/fancymenu/assets/zaza-frases.txt",
   "multi.apng": "config/fancymenu/assets/zaza-multi.apng",
@@ -21,5 +22,6 @@
   "escala-2.txt": "config/fancymenu/customization/zaza-escala-2.txt",
   "escala-3.txt": "config/fancymenu/customization/zaza-escala-3.txt",
   "escala-4.txt": "config/fancymenu/customization/zaza-escala-4.txt",
-  "escala-6.txt": "config/fancymenu/customization/zaza-escala-6.txt"
+  "fondo.txt": "config/fancymenu/customization/zaza-fondo.txt",
+  "fondo-hd.txt": "config/fancymenu/customization/zaza-fondo-hd.txt"
 }

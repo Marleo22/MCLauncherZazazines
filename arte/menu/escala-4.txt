@@ -9,9 +9,9 @@ layout-meta {
   randomgroup = 1
   randomonlyfirsttime = false
   layout_index = 4
-  [loading_requirement_container_meta:zaza-escala-4] = [groups:][instances:zaza-ancho-4;zaza-alto-4;]
-  [loading_requirement:fancymenu_loading_requirement_is_window_width_bigger_than][requirement_mode:if][req_id:zaza-ancho-4] = 2400
-  [loading_requirement:fancymenu_loading_requirement_is_window_height_bigger_than][requirement_mode:if][req_id:zaza-alto-4] = 1300
+  [loading_requirement_container_meta:zaza-escala-4] = [groups:][instances:zaza-escala-4-width;zaza-escala-4-height;]
+  [loading_requirement:fancymenu_loading_requirement_is_window_width_bigger_than][requirement_mode:if][req_id:zaza-escala-4-width] = 3000
+  [loading_requirement:fancymenu_loading_requirement_is_window_height_bigger_than][requirement_mode:if][req_id:zaza-escala-4-height] = 1700
 }
 
 customization {

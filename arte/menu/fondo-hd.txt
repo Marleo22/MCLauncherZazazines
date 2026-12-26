@@ -1,0 +1,26 @@
+type = fancymenu_layout
+
+layout-meta {
+  identifier = title_screen
+  render_custom_elements_behind_vanilla = false
+  last_edited_time = 1792524497640
+  is_enabled = true
+  randommode = false
+  randomgroup = 1
+  randomonlyfirsttime = false
+  layout_index = 1
+  [loading_requirement_container_meta:zaza-fondo-hd] = [groups:][instances:zaza-fondo-hd-width;]
+  [loading_requirement:fancymenu_loading_requirement_is_window_width_bigger_than][requirement_mode:if][req_id:zaza-fondo-hd-width] = 1400
+}
+
+menu_background {
+  instance_identifier = zaza-fondo-hd
+  background_type = image
+  show_background = true
+  image_path = [source:local]/config/fancymenu/assets/zaza-fondo-hd.apng
+  fallback_path = [source:local]/config/fancymenu/assets/zaza-fondo.jpg
+  slide = false
+  repeat_texture = false
+  parallax = false
+  restart_animated_on_menu_load = false
+}

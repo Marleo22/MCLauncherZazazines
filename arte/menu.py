@@ -61,54 +61,83 @@ def logo():
     return L
 
 
+# Medidas de la escena original, de 1536 x 864.
+CHISPAS = [(236, 38), (337, 234), (73, 436), (266, 539), (376, 605), (728, 602), (811, 336), (1437, 369), (1495, 520), (1341, 589), (152, 370), (64, 766)]
+FUEGOS = [(163, 515), (473, 628), (895, 590)]
+JEFE = [(657, 161), (692, 157)]
+# El menú la aleja: ocupa esta parte del fondo, pegada abajo a la derecha.
+LEJOS = 0.85
+ANCHO, ALTO = 1920, 1080
+ZOOM = ANCHO * LEJOS / 1536
+
+
+def lugar_en_fondo(x, y):
+    return ANCHO - (1536 - x) * ZOOM, ALTO - (864 - y) * ZOOM
+
+
 def fondo():
-    return Image.open(UI / "img/escena.jpg").convert("RGB").resize((1920, 1080), Image.LANCZOS)
-
-
-# Fondo animado: media resolución y pocos cuadros, unos 50 MB de memoria de video.
-CUADROS, MS = 24, 125
-CHISPAS = [(296, 47), (422, 293), (92, 545), (334, 673), (910, 751), (1015, 421), (1797, 460), (1870, 649), (1677, 736), (471, 757)]
-
-
-def piezas(F):
-    """La escena sin brasas y las zonas que se mueven, de 0 a 1."""
+    """La escena sin brasas, más lejos: sigue la arena a la izquierda y el cielo arriba."""
     import numpy as np
     from scipy.ndimage import gaussian_filter
 
-    A = np.asarray(F).astype(np.float32)
-    h, w = A.shape[:2]
+    A = np.asarray(Image.open(R / "arte/escena-original.jpg").convert("RGB")).astype(np.float32)
+    # Quita las brasas dibujadas para que suban de verdad.
+    for x, y in CHISPAS:
+        t = 38 if y > 700 else 21
+        y0, y1, x0, x1 = max(0, y - t), y + t, max(0, x - t), min(1536, x + t)
+        s = np.linspace(0, 1, x1 - x0)[None, :, None]
+        relleno = A[y0:y1, x0:x0 + 1] * (1 - s) + A[y0:y1, x1 - 1:x1] * s
+        A[y0:y1, x0:x1] = gaussian_filter(relleno, (4, 0, 0))
+    izq, arriba = round(ANCHO / ZOOM) - 1536, round(ALTO / ZOOM) - 864
+    A = np.pad(A, ((0, 0), (izq, 0), (0, 0)), mode="symmetric")
+    # Arriba solo se refleja cielo; donde habría columnas, luna u orejas, las
+    # primeras filas se van difuminando hacia arriba.
+    cielo = np.ones((arriba, A.shape[1]), np.float32)
+    for x0, y0, x1 in [(-izq, 12, 225), (540, 8, 830), (880, 16, 1360), (1390, 8, 1536)]:
+        cielo[y0:, x0 + izq:x1 + izq] = 0
+    suave = np.clip(gaussian_filter(cielo, 9) * 2 - 1, 0, 1)[..., None]
+    fila = A[:8].mean(0)
+    # De cada borrado se pasa al siguiente poco a poco, para que no haya rayas.
+    niveles = [gaussian_filter(fila, (s, 0), mode="nearest") for s in (3, 14, 40, 90, 160)]
+    k = np.linspace(0, len(niveles) - 1.001, arriba)
+    bruma = np.stack([niveles[int(v)] * (1 - v % 1) + niveles[int(v) + 1] * (v % 1) for v in k])
+    tapa = (A[:arriba] * suave + bruma * (1 - suave))[::-1]
+    A = np.concatenate([tapa, A])
+    f = np.asarray(Image.fromarray(np.clip(A, 0, 255).astype(np.uint8)).resize((ANCHO, ALTO), Image.LANCZOS)).astype(np.float32)
+    f += (f - gaussian_filter(f, (1.2, 1.2, 0))) * 0.5
+    # La orilla izquierda se pierde en la oscuridad: ahí van el logo y el jugador.
+    x = np.linspace(0, 1, ANCHO)[None, :, None]
+    y = np.linspace(0, 1, ALTO)[:, None, None]
+    def sube(v, de, a_):
+        v = np.clip((v - de) / (a_ - de), 0, 1)
+        return v * v * (3 - 2 * v)
+
+    f *= (0.10 + 0.90 * sube(x, 0.04, 0.42)) * (0.45 + 0.55 * sube(y, 0, 0.24))
+    return Image.fromarray(np.clip(f, 0, 255).astype(np.uint8))
+
+
+# Dos fondos animados: el completo ocupa unos 130 MB de memoria; el chico, 35, y es para ventanas chicas.
+CUADROS, MS = 16, 170
+HD = 1400
+
+
+def zonas(donde=lugar_en_fondo, w=ANCHO, h=ALTO):
+    """Lo que se mueve, de 0 a 1."""
+    import numpy as np
+    from scipy.ndimage import gaussian_filter
 
     def zona(puntos, suave):
-        i = Image.new("L", (w // 4, h // 4))
-        ImageDraw.Draw(i).polygon([(x / 4, y / 4) for x, y in puntos], fill=255)
-        z = gaussian_filter(np.asarray(i, np.float32) / 255, suave / 4)
-        return np.asarray(Image.fromarray(z).resize((w, h), Image.BILINEAR))
+        i = Image.new("L", (w, h))
+        ImageDraw.Draw(i).polygon([donde(x, y) for x, y in puntos], fill=255)
+        return gaussian_filter(np.asarray(i, np.float32) / 255, suave)
 
     # La espada va con la cabeza: así su borde no se dobla.
-    cabeza = zona([(1090, 60), (1500, 0), (1700, 20), (1900, 150), (1900, 330), (1620, 420), (1500, 400), (1250, 430), (1160, 330)], 38)
-    torso = zona([(940, 370), (1250, 400), (1620, 380), (1800, 470), (1800, 700), (1620, 720), (1200, 720), (1050, 700), (940, 600)], 45)
-    cola = zona([(1690, 720), (1900, 720), (1900, 900), (1690, 900)], 28)
-    rojo = zona([(1218, 238), (1303, 220), (1307, 284), (1222, 301)], 3)
-    azul = zona([(1381, 200), (1474, 180), (1479, 238), (1387, 258)], 3)
-    # Quita las brasas dibujadas para que suban de verdad.
-    B = A.copy()
-    for x, y in CHISPAS:
-        t = 26
-        y0, y1, x0, x1 = max(0, y - t), y + t, max(0, x - t), min(w, x + t)
-        s = np.linspace(0, 1, x1 - x0)[None, :, None]
-        relleno = B[y0:y1, x0:x0 + 1] * (1 - s) + B[y0:y1, x1 - 1:x1] * s
-        B[y0:y1, x0:x1] = gaussian_filter(relleno, (4, 0, 0))
-    return B, cabeza, torso, cola, rojo, azul
-
-
-def para_el_launcher(F):
-    """El launcher mueve la rata él mismo: solo necesita la escena limpia y las zonas."""
-    import numpy as np
-
-    B, *zonas = piezas(F)
-    Image.fromarray(np.clip(B, 0, 255).astype(np.uint8)).resize((1344, 756), Image.LANCZOS).save(UI / "img/escena-viva.jpg", quality=92)
-    z = np.stack([np.clip(k * 255, 0, 255) for k in zonas[:3]], -1).astype(np.uint8)
-    Image.fromarray(z).resize((480, 270), Image.BOX).save(UI / "img/movimiento.png", optimize=True)
+    cabeza = zona([(872, 48), (1200, 0), (1360, 16), (1520, 120), (1520, 264), (1296, 336), (1200, 320), (1000, 344), (928, 264)], 26)
+    torso = zona([(752, 296), (1000, 320), (1296, 304), (1440, 376), (1440, 560), (1296, 576), (960, 576), (840, 560), (752, 480)], 31)
+    cola = zona([(1352, 576), (1520, 576), (1520, 720), (1352, 720)], 19)
+    rojo = zona([(974, 190), (1042, 176), (1046, 227), (978, 241)], 2)
+    azul = zona([(1105, 160), (1179, 144), (1183, 190), (1110, 206)], 2)
+    return cabeza, torso, cola, rojo, azul
 
 
 def viva(F):
@@ -116,37 +145,40 @@ def viva(F):
     import numpy as np
     from scipy.ndimage import map_coordinates
 
-    B, cabeza, torso, cola, rojo, azul = piezas(F)
+    B = np.asarray(F).astype(np.float32)
+    cabeza, torso, cola, rojo, azul = zonas()
     h, w = B.shape[:2]
     Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
     luces = []
-    for x, y in [(202, 645), (592, 785), (1120, 738)]:
-        luces.append(np.exp(-(((X - x) / 60) ** 2 + ((Y - y) / 60) ** 2)))
+    cuello = lugar_en_fondo(1136, 336)
+    for x, y in (lugar_en_fondo(*p) for p in FUEGOS):
+        luces.append(np.exp(-(((X - x) / 55) ** 2 + ((Y - y) / 55) ** 2)))
+    lente, ojos = lugar_en_fondo(904, 192), [[round(v) for v in lugar_en_fondo(*p)] for p in JEFE]
     cuadros = []
     for n in range(CUADROS):
         f = n / CUADROS
         a = 2 * np.pi * f
         aire = np.sin(a)
         giro = np.radians(1.1) * np.sin(a - 0.9)
-        dx = cabeza * (-(Y - 420) * giro) + cola * 9 * np.sin(a + (Y - 720) / 110)
-        dy = cabeza * ((X - 1420) * giro - 5 * aire) - torso * 5 * aire * (1 - cabeza)
+        dx = cabeza * (-(Y - cuello[1]) * giro) + cola * 8 * np.sin(a + Y / 95)
+        dy = cabeza * ((X - cuello[0]) * giro - 5 * aire) - torso * 5 * aire * (1 - cabeza)
         C = np.stack([map_coordinates(B[..., c], [Y - dy, X - dx], order=1, mode="nearest") for c in range(3)], -1)
 
         def sigue(z):
             return map_coordinates(z, [Y - dy, X - dx], order=1)[..., None]
 
         # Un brillo cruza los dos lentes una vez por vuelta.
-        raya = np.exp(-(((X + 0.45 * (Y - 240)) - (1130 + 900 * f)) / 16) ** 2)[..., None]
+        raya = np.exp(-(((X + 0.45 * (Y - lente[1])) - (lente[0] + 760 * f)) / 16) ** 2)[..., None]
         lentes = sigue(rojo) + sigue(azul)
         C += lentes * (raya * 150 + C * 0.13 * np.sin(2 * a)[None])
         for k, luz in enumerate(luces):
             C += C * luz[..., None] * (0.28 * np.sin(a * (3 + k) + k) + 0.12 * np.sin(a * 7 + 2 * k))
         # El jefe del fondo parpadea.
-        if n in (15, 16):
-            for x, y in [(821, 202), (865, 197)]:
+        if n == 10:
+            for x, y in ojos:
                 tapa = np.clip(1.6 - np.hypot(X - x, Y - y) / 16, 0, 1)[..., None]
-                C = C * (1 - tapa) + C[y + 34, x] * tapa
-        for k, (x, y) in enumerate(CHISPAS):
+                C = C * (1 - tapa) + C[y + 29, x] * tapa
+        for k, (x, y) in enumerate(lugar_en_fondo(*p) for p in CHISPAS):
             g = (f + k * 0.37) % 1
             px, py = x + 12 * np.sin(2 * np.pi * (g + k * 0.2)), y + 45 - 90 * g
             brillo = np.sin(np.pi * g) ** 0.7
@@ -155,7 +187,7 @@ def viva(F):
             C += halo * brillo * np.array([95, 28, 10])
             nucleo = (np.clip(lado + .5 - abs(X - px), 0, 1) * np.clip(lado + .5 - abs(Y - py), 0, 1))[..., None] * brillo
             C = C * (1 - nucleo) + nucleo * np.array([255, 150, 88])
-        i = Image.fromarray(np.clip(C, 0, 255).astype(np.uint8)).resize((w // 2, h // 2), Image.LANCZOS)
+        i = Image.fromarray(np.clip(C, 0, 255).astype(np.uint8))
         # Solo tonos pares: no se nota y pesa bastante menos.
         cuadros.append((Image.fromarray(np.asarray(i) & 0xFE), MS))
     return cuadros
@@ -396,12 +428,17 @@ CADA = 8
 
 # Tamaño del menú según la ventana: (escala, más ancha que, más alta que).
 # Solo vale en el menú principal; al salir vuelve la escala de cada quien.
-ESCALAS = [(2, 1200, 640), (3, 1500, 900), (4, 2400, 1300), (6, 3700, 1950)]
+ESCALAS = [(2, 1200, 640), (3, 2300, 1250), (4, 3000, 1700)]
 
 
-def escala(n, ancho, alto):
-    """Un diseño sin nada más que la escala; se suma al del menú."""
-    que = "fancymenu_loading_requirement_is_window_{}_bigger_than"
+EN = "/config/fancymenu/assets/"
+
+
+def aparte(nombre, orden, condiciones, cuerpo):
+    """Un diseño con una sola cosa que se suma al del menú si la ventana cumple."""
+    filas = "".join(f"  [loading_requirement:fancymenu_loading_requirement_is_window_{que}_bigger_than][requirement_mode:{modo}][req_id:zaza-{nombre}-{que}] = {valor}\n"
+                    for que, modo, valor in condiciones)
+    ids = "".join(f"zaza-{nombre}-{que};" for que, _, _ in condiciones)
     return f"""type = fancymenu_layout
 
 layout-meta {{
@@ -412,22 +449,37 @@ layout-meta {{
   randommode = false
   randomgroup = 1
   randomonlyfirsttime = false
-  layout_index = {n}
-  [loading_requirement_container_meta:zaza-escala-{n}] = [groups:][instances:zaza-ancho-{n};zaza-alto-{n};]
-  [loading_requirement:{que.format("width")}][requirement_mode:if][req_id:zaza-ancho-{n}] = {ancho}
-  [loading_requirement:{que.format("height")}][requirement_mode:if][req_id:zaza-alto-{n}] = {alto}
-}}
+  layout_index = {orden}
+  [loading_requirement_container_meta:zaza-{nombre}] = [groups:][instances:{ids}]
+{filas}}}
 
-customization {{
-  action = setscale
-  scale = {n}
+{cuerpo}"""
+
+
+def escala(n, ancho, alto):
+    return aparte(f"escala-{n}", n, [("width", "if", ancho), ("height", "if", alto)],
+                  f"customization {{\n  action = setscale\n  scale = {n}\n}}\n")
+
+
+def fondo_segun(nombre, modo):
+    """La PC solo carga el fondo que le toca. El fijo se ve mientras tanto."""
+    return aparte(nombre, 1, [("width", modo, HD)], f"""menu_background {{
+  instance_identifier = zaza-{nombre}
+  background_type = image
+  show_background = true
+  image_path = [source:local]{EN}zaza-{nombre}.apng
+  fallback_path = [source:local]{EN}zaza-fondo.jpg
+  slide = false
+  repeat_texture = false
+  parallax = false
+  restart_animated_on_menu_load = false
 }}
-"""
+""")
 
 
 def diseno(zip_):
     t = zipfile.ZipFile(zip_).read("overrides/config/fancymenu/customization/tewst44.txt").decode()
-    en = "/config/fancymenu/assets/"
+    en = EN
 
     def cambia(t, donde, **v):
         """Cambia propiedades solo en el bloque que contiene `donde`."""
@@ -443,9 +495,7 @@ def diseno(zip_):
         return dict(zip(("x", "y", "width", "height"), r))
 
     t = t.replace("\r\n", "\n")
-    t = cambia(t, "[source:local]test2.jpg", image_path=f"[source:local]{en}zaza-fondo.apng\n"
-               # El fijo se ve mientras carga el animado.
-               f"  fallback_path = [source:local]{en}zaza-fondo.jpg")
+    t = cambia(t, "[source:local]test2.jpg", show_background="false", image_path=f"[source:local]{en}zaza-fondo.jpg")
     # Se recorta en vez de estirarse cuando la ventana no es 16:9.
     t = cambia(t, "action = backgroundoptions", keepaspectratio="true")
     t = cambia(t, "[source:local]bossespng.png", source=f"[source:local]{en}zaza-logo.png", **lugar(LOGO))
@@ -512,11 +562,14 @@ if __name__ == "__main__":
     p.add_argument("--abierto", action="store_true")
     p.add_argument("--fondo", action="store_true", help="rehace el fondo animado (tarda un minuto; pide numpy y scipy)")
     a = p.parse_args()
-    F, L = fondo(), logo()
-    F.save(SAL / "fondo.jpg", quality=90)
-    if a.fondo or not (SAL / "fondo.apng").exists():
-        apng(viva(F), SAL / "fondo.apng")
-        para_el_launcher(F)
+    L = logo()
+    if a.fondo:
+        F = fondo()
+        F.save(SAL / "fondo.jpg", quality=93, subsampling=0)
+        cuadros = viva(F)
+        apng(cuadros, SAL / "fondo-hd.apng")
+        apng([(i.resize((960, 540), Image.LANCZOS), ms) for i, ms in cuadros], SAL / "fondo.apng")
+    F = Image.open(SAL / "fondo.jpg")
     L.save(SAL / "logo.png", optimize=True)
     B = botones()
     for n, i in B.items():
@@ -524,11 +577,14 @@ if __name__ == "__main__":
             apng(i, SAL / f"{n}.apng")
         else:
             i.save(SAL / f"{n}.png", optimize=True)
-    van = {f: f"config/fancymenu/assets/zaza-{f}" for f in ["fondo.jpg", "fondo.apng", "logo.png", "frases.txt", *(f"{n}{extension(i)}" for n, i in B.items())]}
+    van = {f: f"config/fancymenu/assets/zaza-{f}" for f in ["fondo.jpg", "fondo.apng", "fondo-hd.apng", "logo.png", "frases.txt", *(f"{n}{extension(i)}" for n, i in B.items())]}
     van["menu.txt"] = "config/fancymenu/customization/tewst44.txt"
     for n, ancho, alto in ESCALAS:
         van[f"escala-{n}.txt"] = f"config/fancymenu/customization/zaza-escala-{n}.txt"
         (SAL / f"escala-{n}.txt").write_text(escala(n, ancho, alto), encoding="utf-8", newline="\n")
+    for n, modo in (("fondo", "if_not"), ("fondo-hd", "if")):
+        van[f"{n}.txt"] = f"config/fancymenu/customization/zaza-{n}.txt"
+        (SAL / f"{n}.txt").write_text(fondo_segun(n, modo), encoding="utf-8", newline="\n")
     (SAL / "archivos.json").write_text(json.dumps(van, indent=2) + "\n")
     if a.modpack:
         (SAL / "menu.txt").write_text(diseno(a.modpack), encoding="utf-8", newline="\n")
