@@ -219,6 +219,8 @@ export component Ventana inherits Window {
     min-height: 540px;
 
     in-out property <int> pantalla: 0;
+    // Fija al abrir; después main.rs la va moviendo.
+    in-out property <image> escena: @image-url("img/escena-viva.jpg");
     in property <Estado> estado: Estado.revisando;
     in property <string> mensaje: "Buscando actualizaciones";
     in property <string> version;
@@ -264,7 +266,7 @@ export component Ventana inherits Window {
             y: 0; x: 0;
             width: parent.width;
             height: self.width * 756 / 1344;
-            source: @image-url("img/escena.jpg");
+            source: root.escena;
         }
         VerticalLayout {
             x: 32px; y: max(84px, root.height * 0.17);

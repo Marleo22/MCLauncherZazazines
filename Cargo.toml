@@ -3,7 +3,7 @@ members = ["crates/nucleo", "crates/publicar", "crates/launcher"]
 resolver = "2"
 
 [workspace.package]
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 publish = false
 
@@ -17,3 +17,10 @@ zaza-nucleo = { path = "crates/nucleo" }
 opt-level = "s"
 lto = "thin"
 strip = true
+
+# Lo que dibuja cada cuadro sí va por velocidad.
+[profile.release.package.zazalauncher]
+opt-level = 3
+
+[profile.release.package.i-slint-renderer-software]
+opt-level = 3

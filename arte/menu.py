@@ -70,14 +70,13 @@ CUADROS, MS = 24, 125
 CHISPAS = [(296, 47), (422, 293), (92, 545), (334, 673), (910, 751), (1015, 421), (1797, 460), (1870, 649), (1677, 736), (471, 757)]
 
 
-def viva(F):
-    """La rata respira, mece la cabeza y mueve la cola; brillan lentes, brasas y fuego. Todo da la vuelta justo."""
+def piezas(F):
+    """La escena sin brasas y las zonas que se mueven, de 0 a 1."""
     import numpy as np
-    from scipy.ndimage import gaussian_filter, map_coordinates
+    from scipy.ndimage import gaussian_filter
 
     A = np.asarray(F).astype(np.float32)
     h, w = A.shape[:2]
-    Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
 
     def zona(puntos, suave):
         i = Image.new("L", (w // 4, h // 4))
@@ -91,9 +90,6 @@ def viva(F):
     cola = zona([(1690, 720), (1900, 720), (1900, 900), (1690, 900)], 28)
     rojo = zona([(1218, 238), (1303, 220), (1307, 284), (1222, 301)], 3)
     azul = zona([(1381, 200), (1474, 180), (1479, 238), (1387, 258)], 3)
-    luces = []
-    for x, y in [(202, 645), (592, 785), (1120, 738)]:
-        luces.append(np.exp(-(((X - x) / 60) ** 2 + ((Y - y) / 60) ** 2)))
     # Quita las brasas dibujadas para que suban de verdad.
     B = A.copy()
     for x, y in CHISPAS:
@@ -102,6 +98,30 @@ def viva(F):
         s = np.linspace(0, 1, x1 - x0)[None, :, None]
         relleno = B[y0:y1, x0:x0 + 1] * (1 - s) + B[y0:y1, x1 - 1:x1] * s
         B[y0:y1, x0:x1] = gaussian_filter(relleno, (4, 0, 0))
+    return B, cabeza, torso, cola, rojo, azul
+
+
+def para_el_launcher(F):
+    """El launcher mueve la rata él mismo: solo necesita la escena limpia y las zonas."""
+    import numpy as np
+
+    B, *zonas = piezas(F)
+    Image.fromarray(np.clip(B, 0, 255).astype(np.uint8)).resize((1344, 756), Image.LANCZOS).save(UI / "img/escena-viva.jpg", quality=92)
+    z = np.stack([np.clip(k * 255, 0, 255) for k in zonas[:3]], -1).astype(np.uint8)
+    Image.fromarray(z).resize((480, 270), Image.BOX).save(UI / "img/movimiento.png", optimize=True)
+
+
+def viva(F):
+    """La rata respira, mece la cabeza y mueve la cola; brillan lentes, brasas y fuego. Todo da la vuelta justo."""
+    import numpy as np
+    from scipy.ndimage import map_coordinates
+
+    B, cabeza, torso, cola, rojo, azul = piezas(F)
+    h, w = B.shape[:2]
+    Y, X = np.mgrid[0:h, 0:w].astype(np.float32)
+    luces = []
+    for x, y in [(202, 645), (592, 785), (1120, 738)]:
+        luces.append(np.exp(-(((X - x) / 60) ** 2 + ((Y - y) / 60) ** 2)))
     cuadros = []
     for n in range(CUADROS):
         f = n / CUADROS
@@ -422,6 +442,7 @@ if __name__ == "__main__":
     F.save(SAL / "fondo.jpg", quality=90)
     if a.fondo or not (SAL / "fondo.apng").exists():
         apng(viva(F), SAL / "fondo.apng")
+        para_el_launcher(F)
     L.save(SAL / "logo.png", optimize=True)
     B = botones()
     for n, i in B.items():

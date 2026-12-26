@@ -14,6 +14,8 @@ use zaza_nucleo::{
     oficial, sincroniza, Rutas,
 };
 
+mod escena;
+
 slint::include_modules!();
 
 #[derive(Deserialize)]
@@ -63,6 +65,7 @@ fn main() -> Result<()> {
     };
     ventana.show()?;
     ajusta_a_la_pantalla(&ventana);
+    let _anima = escena::anima(&ventana);
     slint::run_event_loop()?;
     Ok(())
 }
