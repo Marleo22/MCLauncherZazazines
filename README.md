@@ -48,6 +48,8 @@ Se publica desde la instalación de un jugador, no desde el servidor: el servido
 
 Lo que está en Modrinth o CurseForge se encuentra solo. Lo que no esté en ninguno va en `fuentes`, con `{"pagina": "..."}` si se baja a mano, `{"url": "..."}` si tiene descarga directa, o `"propio"` si se sube con la Release. Las configuraciones solo se comparten si se nombran en `incluir`, porque las del servidor pueden tener claves.
 
+Los mods de otros autores que se suben con la Release están en [docs/creditos.md](docs/creditos.md).
+
 ## Compilar
 
 ```bash

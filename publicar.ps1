@@ -58,7 +58,7 @@ if (-not $Publicar) {
 Invoke-WebRequest -UseBasicParsing "$ultima/Zazalauncher.exe" -OutFile "$salida\Zazalauncher.exe"
 $archivos = (Get-ChildItem -LiteralPath $salida).FullName
 # gh la crea como borrador, sube todo y hasta el final la publica.
-gh release create "mods-$marca" @archivos --repo $repo --target main --latest --title "Mods $marca" --notes 'Lista de mods actualizada.'
+gh release create "mods-$marca" @archivos --repo $repo --target main --latest --title "Mods $marca" --notes "Lista de mods actualizada. Créditos: https://github.com/$repo/blob/main/docs/creditos.md"
 if ($LASTEXITCODE -ne 0) { throw 'GitHub no aceptó la publicación. Revisa si quedó un borrador en Releases.' }
 
 # GitHub puede tardar más de un minuto en mostrar la lista nueva.

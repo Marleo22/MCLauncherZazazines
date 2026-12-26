@@ -23,16 +23,18 @@
   "solo_si_falta": [],
   "novedades": [],
   "fuentes": {
+    "mods/ArmorHudDurabilityBars-*.jar": "propio",
     "mods/MyBossMusic-1.20.1.jar": {
       "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"
     },
+    "mods/amethystcrabspawn-*.jar": "propio",
     "mods/bossmod-1.0.0-forge-1.20.1.jar": {
       "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"
     },
     "mods/doki-*.jar": "propio",
-    "mods/floral_rite_bloom_curios-1.1.11-hotfix.jar": {
-      "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"
-    },
+    "mods/exo_mech-*.jar": "propio",
+    "mods/floral_rite_bloom_curios-*.jar": "propio",
+    "mods/portablewardrobearmorswap-*.jar": "propio",
     "mods/recipechanger-1.1.0.jar": {
       "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"
     },

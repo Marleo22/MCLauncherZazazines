@@ -25,7 +25,7 @@ Si muestra solo lo esperado, se repite con `-Publicar` al final, dentro de las c
 
 | Opción | Para qué |
 |---|---|
-| `-Propio` | Un mod hecho por nosotros, como Doki. Se sube con la Release. |
+| `-Propio` | Un mod hecho por nosotros, como Doki, o uno de [creditos.md](creditos.md). Se sube con la Release. |
 | `-Pon` | Un mod de otra persona. Se busca en Modrinth y CurseForge; nunca se sube el archivo. |
 | `-Quita` | Saca un mod de la lista. Al actualizar uno, hay que quitar el anterior si el nombre cambia. |
 | `-Novedad` | `fecha\|título\|texto`. Sale en el inicio del launcher. Se guardan las 3 más nuevas. |
@@ -39,9 +39,10 @@ Para varios a la vez: `-Pon 'a.jar','b.jar'`.
 3. **Solo lo que usa el jugador.** Los mods que son solo del servidor (`solo_servidor` en `paquete/paquete.json`) no se publican. Un mod propio nuevo que sea solo del servidor se agrega a esa lista.
 4. **Cambios del chat, textos, menús o configuración del servidor no se publican.** Solo los mods.
 5. **Agregar o quitar un mod de otra persona lo decide el dueño.** Actualizar uno propio que él ya pidió activar, no necesita otra pregunta.
-6. **Nunca abrir, mostrar, copiar ni subir `zaza.privada` ni la clave de CurseForge.** Quien tenga la primera puede instalar programas en la PC de todos. `publicar.ps1` la usa sin mostrarla.
-7. **Nada privado en este repositorio ni en las novedades:** es público. Ni direcciones, ni contraseñas, ni datos de jugadores.
-8. **Una publicación a la vez.** Si falla, se revisa la página de Releases antes de repetir.
+6. **Con `-Propio`, de otras personas solo los mods de [creditos.md](creditos.md)**, sin modificar. Para agregar uno ahí, el dueño confirma el permiso o la licencia.
+7. **Nunca abrir, mostrar, copiar ni subir `zaza.privada` ni la clave de CurseForge.** Quien tenga la primera puede instalar programas en la PC de todos. `publicar.ps1` la usa sin mostrarla.
+8. **Nada privado en este repositorio ni en las novedades:** es público. Ni direcciones, ni contraseñas, ni datos de jugadores.
+9. **Una publicación a la vez.** Si falla, se revisa la página de Releases antes de repetir.
 
 ## Regresar un cambio
 
