@@ -18,6 +18,10 @@ pub struct Manifiesto {
     pub instalador: Remoto,
     /// Java portátil (zip) para correr ese instalador si la PC no tiene uno.
     pub java: Remoto,
+    /// Modpack oficial: de ahí salen las configuraciones y la música para quien
+    /// no lo tiene instalado. Los launchers viejos lo ignoran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<Remoto>,
     #[serde(default)]
     pub novedades: Vec<Novedad>,
     pub archivos: Vec<Archivo>,
@@ -83,7 +87,7 @@ impl Manifiesto {
                 bail!("Versión no válida: {v}");
             }
         }
-        for r in [&self.instalador, &self.java] {
+        for r in [&self.instalador, &self.java].into_iter().chain(&self.base) {
             revisa_url(&r.url)?;
             revisa_sha(&r.sha256)?;
         }

@@ -90,6 +90,7 @@ struct Mesa {
     m: Motor,
     privada: String,
     numero: u64,
+    base: Option<Remoto>,
 }
 
 impl Mesa {
@@ -108,7 +109,7 @@ impl Mesa {
             url: s.url("/actualizacion.json"),
             publica,
         };
-        let mesa = Mesa { _d: d, s, m, privada, numero: 0 };
+        let mesa = Mesa { _d: d, s, m, privada, numero: 0, base: None };
         mesa.finge_forge();
         mesa
     }
@@ -126,7 +127,7 @@ impl Mesa {
             formato: 1, numero: self.numero, version: format!("v{}", self.numero),
             minecraft: "1.20.1".into(), forge: "47.4.10".into(),
             instalador: self.s.pon("/forge.jar", b"instalador"), java: self.s.pon("/java.zip", b"zip"),
-            novedades: vec![], archivos,
+            base: self.base.clone(), novedades: vec![], archivos,
         };
         let datos = serde_json::to_string(&m).unwrap();
         let firma = firma::firma(&self.privada, datos.as_bytes()).unwrap();
@@ -405,4 +406,91 @@ fn pagina_de_curseforge_que_baja_sola() {
     for u in ["https://www.curseforge.com/minecraft/modpacks/bosses-world", "https://otro.com/a/files/9"] {
         assert_eq!(f(u), u);
     }
+}
+
+fn modpack(archivos: &[(&str, &str)]) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+    for (n, d) in archivos {
+        z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(d.as_bytes()).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+
+#[test]
+fn quien_no_tiene_el_modpack_recibe_sus_configuraciones() {
+    let mut t = Mesa::nueva();
+    // Como quien ya había instalado con un launcher anterior.
+    let a = t.s.archivo("mods/a.jar", b"A1");
+    t.publica(vec![a.clone()]);
+    t.corre(false).unwrap();
+    t.pon("config/a.toml", "de fabrica");
+    t.pon("resourcepacks/mio.zip", "mio");
+    let zip = modpack(&[
+        ("manifest.json", "{}"),
+        ("overrides/config/a.toml", "del modpack"),
+        ("overrides/config/x/malo.dll", "programa"),
+        ("overrides/../fuera.txt", "fuera"),
+        ("overrides/config/../../fuera.txt", "fuera"),
+        ("overrides/mods/otro.jar", "mod"),
+        ("overrides/test.jpg", "basura"),
+        ("overrides/resourcepacks/mio.zip", "suyo"),
+        ("overrides/mybossfightmusic/music/Boss.ogg", "musica"),
+    ]);
+    t.base = Some(t.s.pon("/modpack.zip", &zip));
+    let m = t.publica(vec![a.clone()]);
+    let (listo, bytes) = t.m.al_dia(&m).unwrap();
+    assert!(!listo && bytes == zip.len() as u64);
+    t.corre(false).unwrap();
+    assert_eq!(t.lee("config/a.toml").unwrap(), "del modpack");
+    assert_eq!(fs::read_to_string(t.m.rutas.base.join("config-anterior/config/a.toml")).unwrap(), "de fabrica");
+    assert_eq!(t.lee("mybossfightmusic/music/Boss.ogg").unwrap(), "musica");
+    assert_eq!(t.lee("resourcepacks/mio.zip").unwrap(), "mio");
+    for no in ["config/x/malo.dll", "mods/otro.jar", "test.jpg", "../fuera.txt", "fuera.txt"] {
+        assert!(t.lee(no).is_none(), "{no}");
+    }
+    assert!(t.m.al_dia(&m).unwrap().0);
+    // Una sola vez: después las configuraciones son del jugador.
+    t.pon("config/a.toml", "cambiado por el jugador");
+    t.publica(vec![a]);
+    t.corre(false).unwrap();
+    assert_eq!(t.lee("config/a.toml").unwrap(), "cambiado por el jugador");
+}
+
+#[test]
+fn quien_ya_tenia_el_modpack_conserva_lo_suyo() {
+    let mut t = Mesa::nueva();
+    let i = t.m.rutas.base.parent().unwrap().join("Instances/Bosses");
+    for (r, d) in [("mods/a.jar", "A1"), ("config/a.toml", "mio"), ("options.txt", "x")] {
+        fs::create_dir_all(i.join(r).parent().unwrap()).unwrap();
+        fs::write(i.join(r), d).unwrap();
+    }
+    t.m.carpetas.push(i.join("mods"));
+    t.base = Some(t.s.pon("/modpack.zip", &modpack(&[("overrides/config/a.toml", "del modpack")])));
+    let a = t.s.archivo("mods/a.jar", b"A1");
+    let m = t.publica(vec![a]);
+    t.corre(false).unwrap();
+    assert_eq!(t.lee("config/a.toml").unwrap(), "mio");
+    assert!(t.m.al_dia(&m).unwrap().0);
+}
+
+/// Con el modpack de verdad: ZAZA_MODPACK=ruta cargo test -- --ignored
+#[test]
+#[ignore]
+fn el_modpack_de_verdad() {
+    let d = tempfile::tempdir().unwrap();
+    let r = Rutas::nuevas(d.path().join("zaza"));
+    zaza_nucleo::importar::pon_base(std::env::var("ZAZA_MODPACK").unwrap().as_ref(), &r).unwrap();
+    let cuenta = |c: &str| {
+        let mut n = 0;
+        let mut por = vec![r.juego().join(c)];
+        while let Some(p) = por.pop() {
+            for e in fs::read_dir(p).unwrap().flatten() {
+                if e.path().is_dir() { por.push(e.path()) } else { n += 1 }
+            }
+        }
+        n
+    };
+    assert_eq!((cuenta("config"), cuenta("mybossfightmusic"), cuenta("mybossfightmusic/music")), (893, 14, 13));
 }

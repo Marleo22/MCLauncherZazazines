@@ -40,6 +40,7 @@ pub enum Etapa {
     Revisando,
     Descargando,
     Importando,
+    Modpack,
     Cambiando,
     Java,
     BajandoForge,
@@ -110,7 +111,9 @@ impl Motor {
     pub fn al_dia(&self, m: &Manifiesto) -> Result<(bool, u64)> {
         sincroniza::recupera(&self.rutas)?;
         let p = sincroniza::planea(m, &self.rutas, false)?;
-        Ok((p.vacio() && self.forge_listo(m), p.bytes()))
+        let base = importar::falta_base(m, &self.rutas, &self.carpetas);
+        let listo = p.vacio() && base.is_none() && self.forge_listo(m);
+        Ok((listo, p.bytes() + base.map_or(0, |b| b.tamano)))
     }
 
     pub fn actualiza(
@@ -131,10 +134,21 @@ impl Motor {
         if !faltan.is_empty() {
             return Ok(Fin::Faltan(faltan));
         }
+        // Se decide antes de importar y se pone después: lo del jugador manda.
+        let base = importar::falta_base(m, &self.rutas, &self.carpetas);
         if importar::falta(&self.rutas) {
             aviso.etapa(Etapa::Importando, 0);
             let de = importar::elige(m, &self.carpetas);
             importar::importa(&self.rutas, de.as_deref())?;
+        }
+        if let Some(b) = base {
+            aviso.etapa(Etapa::Modpack, b.tamano);
+            let zip = self
+                .red
+                .baja(&b.url, &b.sha256, b.tamano, &self.rutas.descargas(), alto, &|n| aviso.avance(n))
+                .context("No pude bajar las configuraciones del modpack")?;
+            importar::pon_base(&zip, &self.rutas).context("No pude poner las configuraciones del modpack")?;
+            let _ = fs::remove_file(&zip);
         }
         // Forge va antes del cambio: si falla, los mods siguen como estaban.
         if reparar || !self.forge_listo(m) {

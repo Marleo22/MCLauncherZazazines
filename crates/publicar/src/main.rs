@@ -3,13 +3,15 @@
 //!   zaza-publicar clave
 //!   zaza-publicar arma <paquete.json> <carpeta del juego> <salida>
 //!   zaza-publicar cambia <lista actual> <salida> [--propio jar] [--pon jar]
-//!                        [--quita mods/doki-*.jar] [--novedad "26 dic|Título|Texto"]
+//!                        [--quita mods/doki-*.jar] [--modpack url]
+//!                        [--novedad "26 dic|Título|Texto"]
 //!
 //! `cambia` parte de la lista ya publicada: no necesita el modpack completo.
 
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use sha1::{Digest, Sha1};
+use sha2::Sha256;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -46,6 +48,9 @@ struct Paquete {
     solo_si_falta: Vec<String>,
     #[serde(default)]
     novedades: Vec<Novedad>,
+    /// El .zip oficial del modpack en CurseForge.
+    #[serde(default)]
+    base: Option<Remoto>,
 }
 
 #[derive(Deserialize)]
@@ -193,6 +198,7 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
         forge: p.forge,
         instalador: p.instalador,
         java: p.java,
+        base: p.base,
         novedades: p.novedades,
         archivos,
     };
@@ -216,6 +222,7 @@ struct Cambios {
     propios: Vec<PathBuf>,
     pon: Vec<PathBuf>,
     quita: Vec<String>,
+    modpack: Option<String>,
     novedades: Vec<Novedad>,
 }
 
@@ -228,6 +235,7 @@ impl Cambios {
                 "--propio" => c.propios.push(valor.into()),
                 "--pon" => c.pon.push(valor.into()),
                 "--quita" => c.quita.push(valor.to_string()),
+                "--modpack" => c.modpack = Some(valor.to_string()),
                 "--novedad" => {
                     let v: Vec<&str> = valor.splitn(3, '|').map(str::trim).collect();
                     let [fecha, titulo, texto] = v[..] else { bail!("La novedad va así: fecha|título|texto") };
@@ -236,7 +244,7 @@ impl Cambios {
                 _ => bail!("No conozco {que}"),
             }
         }
-        if c.propios.is_empty() && c.pon.is_empty() && c.quita.is_empty() && c.novedades.is_empty() {
+        if c.propios.is_empty() && c.pon.is_empty() && c.quita.is_empty() && c.modpack.is_none() && c.novedades.is_empty() {
             bail!("No hay nada que cambiar.");
         }
         Ok(c)
@@ -295,6 +303,14 @@ fn cambia(lista: &Path, salida: &Path, c: Cambios) -> Result<()> {
         // Mismo nombre: reemplaza al anterior.
         m.archivos.retain(|a| !a.ruta.eq_ignore_ascii_case(&ruta));
         m.archivos.push(Archivo { ruta, sha256, tamano: fs::metadata(jar)?.len(), origen, solo_si_falta: false });
+    }
+    if let Some(url) = c.modpack {
+        let zip = Red::default().trae(&url, 500 << 20).context("No pude bajar el modpack")?;
+        if !zip.starts_with(b"PK") {
+            bail!("Ese enlace no es un .zip: {url}");
+        }
+        println!("+ configuraciones y música de {url}");
+        m.base = Some(Remoto { sha256: hex(&Sha256::digest(&zip)), tamano: zip.len() as u64, url });
     }
     m.archivos.sort_by(|a, b| a.ruta.cmp(&b.ruta));
     if !c.novedades.is_empty() {

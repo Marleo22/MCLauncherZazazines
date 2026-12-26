@@ -341,6 +341,7 @@ impl Aviso for Pantalla {
             Etapa::Revisando => "Revisando archivos",
             Etapa::Descargando => "Bajando mods",
             Etapa::Importando => "Trayendo tus controles y mapas",
+            Etapa::Modpack => "Bajando configuraciones y música",
             Etapa::Cambiando => "Poniendo todo en su lugar",
             Etapa::Java => "Bajando Java 17",
             Etapa::BajandoForge => "Bajando Forge",

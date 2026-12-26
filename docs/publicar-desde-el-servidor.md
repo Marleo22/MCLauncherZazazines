@@ -28,6 +28,7 @@ Si muestra solo lo esperado, se repite con `-Publicar` al final, dentro de las c
 | `-Propio` | Un mod hecho por nosotros, como Doki, o uno de [creditos.md](creditos.md). Se sube con la Release. |
 | `-Pon` | Un mod de otra persona. Se busca en Modrinth y CurseForge; nunca se sube el archivo. |
 | `-Quita` | Saca un mod de la lista. Al actualizar uno, hay que quitar el anterior si el nombre cambia. |
+| `-Modpack` | Enlace directo al `.zip` oficial del modpack. De ahí salen las configuraciones y la música para quien no lo tiene. Solo se cambia cuando el autor saca otra versión y el dueño lo pide. |
 | `-Novedad` | `fecha\|título\|texto`. Sale en el inicio del launcher. Se guardan las 3 más nuevas. |
 
 Para varios a la vez: `-Pon 'a.jar','b.jar'`.

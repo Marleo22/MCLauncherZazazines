@@ -12,6 +12,11 @@
     "sha256": "739d8f2fd286dc2736d55cc8c9260980baefd275ad48cda242335bb0f08e0795",
     "tamano": 43874958
   },
+  "base": {
+    "url": "https://edge.forgecdn.net/files/9390/999/BossesWorldBeta.zip",
+    "sha256": "d9f09cf54cb67660cb5ba9449368a358c379526ababe5da7a80f5f96cbfd0b27",
+    "tamano": 43774795
+  },
   "base_propios": "https://github.com/Marleo22/MCLauncherZazazines/releases/latest/download/",
   "solo_servidor": [
     "mods/calma-1.0.0.jar",
@@ -24,9 +29,6 @@
   "novedades": [],
   "fuentes": {
     "mods/ArmorHudDurabilityBars-*.jar": "propio",
-    "mods/MyBossMusic-1.20.1.jar": {
-      "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"
-    },
     "mods/amethystcrabspawn-*.jar": "propio",
     "mods/bossmod-1.0.0-forge-1.20.1.jar": {
       "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"

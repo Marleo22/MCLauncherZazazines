@@ -1,8 +1,11 @@
 //! La primera vez, copia de la instalación de CurseForge lo que es del
 //! jugador: controles, mapas, configuraciones y shaders. La original no se toca.
 
-use crate::{manifiesto::Manifiesto, Rutas};
-use anyhow::{Context, Result};
+use crate::{
+    manifiesto::{revisa_ruta, Manifiesto, Remoto},
+    Rutas,
+};
+use anyhow::{bail, Context, Result};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -72,6 +75,71 @@ pub fn importa(r: &Rutas, de: Option<&Path>) -> Result<()> {
     }
     fs::create_dir_all(&r.base)?;
     fs::write(marca(r), de.map(|d| d.to_string_lossy().into_owned()).unwrap_or_default())?;
+    Ok(())
+}
+
+fn marca_base(r: &Rutas) -> PathBuf {
+    r.base.join("modpack")
+}
+
+/// El modpack oficial solo hace falta si no había una instalación de donde
+/// copiar, y se pone una sola vez: después las configuraciones son del jugador.
+pub fn falta_base<'a>(m: &'a Manifiesto, r: &Rutas, carpetas: &[PathBuf]) -> Option<&'a Remoto> {
+    let b = m.base.as_ref()?;
+    if marca_base(r).exists() {
+        return None;
+    }
+    let copiado = match fs::read_to_string(marca(r)) {
+        Ok(de) => !de.is_empty(),
+        Err(_) => elige(m, carpetas).is_some(),
+    };
+    (!copiado).then_some(b)
+}
+
+const DEL_MODPACK: [&str; 6] =
+    ["config", "defaultconfigs", "kubejs", "resourcepacks", "shaderpacks", "mybossfightmusic"];
+
+/// Saca del modpack lo que no son mods. Si ya había una configuración, queda
+/// una copia en `config-anterior`; lo demás que ya exista no se toca.
+pub fn pon_base(zip: &Path, r: &Rutas) -> Result<()> {
+    let mut z = zip::ZipArchive::new(fs::File::open(zip)?)?;
+    let mut total = 0u64;
+    for i in 0..z.len() {
+        let mut f = z.by_index(i)?;
+        let Some(ruta) = f.name().strip_prefix("overrides/").map(str::to_string) else { continue };
+        let carpeta = ruta.split('/').next().unwrap_or("");
+        let minus = ruta.to_lowercase();
+        let programa = [".exe", ".dll", ".bat", ".cmd", ".ps1", ".vbs", ".jar"];
+        // El prefijo hace que se revise también lo que no es una carpeta de mods.
+        if f.is_dir()
+            || !DEL_MODPACK.contains(&carpeta)
+            || programa.iter().any(|p| minus.ends_with(p))
+            || revisa_ruta(&format!("config/{ruta}")).is_err()
+        {
+            continue;
+        }
+        total += f.size();
+        if total > 1 << 30 {
+            bail!("El modpack pesa más de lo esperado.");
+        }
+        let a = r.juego().join(&ruta);
+        if a.exists() {
+            if carpeta != "config" {
+                continue;
+            }
+            let guardada = r.base.join("config-anterior").join(&ruta);
+            if !guardada.exists() {
+                copia(&a, &guardada)?;
+            }
+        }
+        fs::create_dir_all(a.parent().unwrap())?;
+        let mut n = a.file_name().unwrap_or_default().to_os_string();
+        n.push(".copiando");
+        let temporal = a.with_file_name(n);
+        std::io::copy(&mut f, &mut fs::File::create(&temporal)?)?;
+        fs::rename(&temporal, &a)?;
+    }
+    fs::write(marca_base(r), "")?;
     Ok(())
 }
 

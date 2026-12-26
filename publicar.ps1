@@ -5,6 +5,7 @@ param(
     [string[]]$Pon = @(),
     [string[]]$Quita = @(),
     [string[]]$Novedad = @(),
+    [string]$Modpack,
     [switch]$Publicar,
     [string]$Casa = "$HOME\Zazalauncher",
     [string]$Lista
@@ -31,6 +32,7 @@ foreach ($j in $Propio + $Pon) {
     $argumentos += $(if ($Propio -contains $j) { '--propio' } else { '--pon' }), $f.FullName
 }
 foreach ($q in $Quita) { $argumentos += '--quita', $q }
+if ($Modpack) { $argumentos += '--modpack', $Modpack }
 foreach ($n in $Novedad) {
     if ($n.Contains('"')) { throw 'La novedad no puede llevar comillas dobles.' }
     $argumentos += '--novedad', $n
