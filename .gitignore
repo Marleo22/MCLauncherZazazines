@@ -1,0 +1,4 @@
+/target
+/salida
+# La clave privada firma las actualizaciones: nunca va al repositorio.
+*.privada

@@ -1,0 +1,41 @@
+# Zazalauncher
+
+Launcher de Minecraft para zazazines. Pone los mods del servidor al día, instala Forge y Java si faltan, y abre el launcher oficial con el perfil listo.
+
+## Partes
+
+- `crates/launcher`: la ventana.
+- `crates/nucleo`: descarga, comprobación, instalación y perfil. Aquí están las pruebas.
+- `crates/publicar`: arma y firma cada actualización.
+- `paquete/paquete.json`: qué mods van a los jugadores y de dónde sale cada uno.
+- `configuracion.json`: de dónde se actualiza el launcher y la clave pública. Queda dentro del `.exe`.
+
+## Preparar la clave, una sola vez
+
+```bash
+cargo run --release -p zaza-publicar -- clave
+```
+
+Guarda `zaza.privada` en la carpeta actual y muestra la clave pública, que va en `configuracion.json`. Quien tenga la clave privada puede instalar programas en la PC de todos: no se sube ni se comparte. Haz una copia, porque si se pierde hay que repartir un launcher nuevo.
+
+## Publicar una actualización
+
+1. Cambia los mods en la carpeta del servidor y, si hace falta, `paquete/paquete.json`.
+2. Arma la actualización:
+
+   ```bash
+   cargo run --release -p zaza-publicar -- arma paquete/paquete.json "C:/ruta/del/servidor" salida
+   ```
+
+3. Sube todo lo que quedó en `salida` a una Release nueva.
+
+Lo que está en Modrinth se encuentra solo. Cada mod que no esté ahí va en `fuentes`, con `{"pagina": "..."}` si se baja a mano, `{"url": "..."}` si tiene descarga directa, o `"propio"` si se sube con la Release. Las configuraciones solo se comparten si se nombran en `incluir`, porque las del servidor pueden tener claves.
+
+## Compilar
+
+```bash
+cargo test
+cargo build --release -p zazalauncher
+```
+
+La ventana usa [Slint](https://slint.dev). Las fuentes Rubik y Silkscreen tienen licencia OFL, incluida en su carpeta.

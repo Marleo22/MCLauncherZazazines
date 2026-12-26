@@ -1,0 +1,405 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use anyhow::Result;
+use serde::Deserialize;
+use slint::{winit_030::WinitWindowAccessor, ComponentHandle, ModelRc, VecModel};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+use zaza_nucleo::{
+    ajustes::{consejo, memoria_total_gb, Ajustes, MEMORIA_MAX, MEMORIA_MIN},
+    descarga::Red,
+    instalar::{Aviso, Etapa, Fin, Motor},
+    manifiesto::{Manifiesto, Origen},
+    oficial, sincroniza, Rutas,
+};
+
+slint::include_modules!();
+
+#[derive(Deserialize)]
+struct Configuracion {
+    url: String,
+    clave_publica: String,
+}
+
+fn configuracion() -> Result<Configuracion> {
+    // Solo en desarrollo: probar contra un servidor local.
+    #[cfg(debug_assertions)]
+    if let Ok(p) = std::env::var("ZAZA_CONFIG") {
+        return Ok(serde_json::from_slice(&std::fs::read(p)?)?);
+    }
+    Ok(serde_json::from_str(include_str!("../../../configuracion.json"))?)
+}
+
+struct Todo {
+    motor: Motor,
+    ajustes: Mutex<Ajustes>,
+    lista: Mutex<Option<Manifiesto>>,
+    alto: AtomicBool,
+    ocupado: AtomicBool,
+    ventana: slint::Weak<Ventana>,
+}
+
+fn main() -> Result<()> {
+    let ventana = Ventana::new()?;
+    let r = prepara(&ventana);
+    // El candado vive mientras el launcher esté abierto.
+    let _candado = match r {
+        Ok(c) => c,
+        Err(e) => {
+            ventana.set_mensaje(format!("{e:#}").into());
+            ventana.set_estado(Estado::Error);
+            ventana.set_boton_error("Cerrar".into());
+            ventana.on_principal(|| {
+                let _ = slint::quit_event_loop();
+            });
+            None
+        }
+    };
+    ventana.show()?;
+    ajusta_a_la_pantalla(&ventana);
+    slint::run_event_loop()?;
+    Ok(())
+}
+
+fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
+    let d = v.as_weak();
+    v.on_cerrar(|| {
+        let _ = slint::quit_event_loop();
+    });
+    v.on_minimizar({
+        let d = d.clone();
+        move || {
+            if let Some(v) = d.upgrade() {
+                v.window().set_minimized(true);
+            }
+        }
+    });
+    v.on_mover({
+        let d = d.clone();
+        move || {
+            if let Some(v) = d.upgrade() {
+                v.window().with_winit_window(|w| w.drag_window().ok());
+            }
+        }
+    });
+
+    let rutas = Rutas::del_usuario()?;
+    std::fs::create_dir_all(&rutas.base)?;
+    let candado = std::fs::File::create(rutas.base.join("abierto"))?;
+    if candado.try_lock().is_err() {
+        anyhow::bail!("El launcher ya está abierto en otra ventana.");
+    }
+    let c = configuracion()?;
+    let ajustes = Ajustes::lee(&rutas);
+    let t = Arc::new(Todo {
+        motor: Motor {
+            rutas,
+            minecraft: oficial::carpeta_minecraft()?,
+            carpetas: sincroniza::carpetas_de_la_pc(),
+            red: Red::default(),
+            url: c.url,
+            publica: c.clave_publica,
+        },
+        ajustes: Mutex::new(ajustes),
+        lista: Mutex::new(None),
+        alto: AtomicBool::new(false),
+        ocupado: AtomicBool::new(false),
+        ventana: d,
+    });
+    pinta_ajustes(v, &t);
+
+    v.on_principal({
+        let t = t.clone();
+        move || {
+            let Some(v) = t.ventana.upgrade() else { return };
+            match (v.get_estado(), t.lista.lock().unwrap().is_some()) {
+                (Estado::Listo, _) => juega(&t),
+                (_, true) => actualiza(&t, false),
+                _ => revisa(&t),
+            }
+        }
+    });
+    v.on_reparar({
+        let t = t.clone();
+        move || {
+            if t.lista.lock().unwrap().is_some() {
+                actualiza(&t, true)
+            } else {
+                revisa(&t)
+            }
+        }
+    });
+    v.on_pausar({
+        let t = t.clone();
+        move || t.alto.store(true, Relaxed)
+    });
+    v.on_abrir(|p| {
+        if zaza_nucleo::manifiesto::revisa_url(&p).is_ok() {
+            let _ = open::that_detached(p.as_str());
+        }
+    });
+    v.on_elige_memoria({
+        let t = t.clone();
+        move |g| {
+            t.ajustes.lock().unwrap().memoria_gb = (g.max(0) as u32).clamp(MEMORIA_MIN, tope());
+            guarda_ajustes(&t);
+        }
+    });
+    v.on_cambia_cerrar({
+        let t = t.clone();
+        move || {
+            {
+                let mut a = t.ajustes.lock().unwrap();
+                a.cerrar_al_jugar = !a.cerrar_al_jugar;
+            }
+            guarda_ajustes(&t);
+        }
+    });
+    revisa(&t);
+    Ok(Some(candado))
+}
+
+/// Nunca ofrece más memoria de la que tiene la PC.
+fn tope() -> u32 {
+    memoria_total_gb().clamp(MEMORIA_MIN, MEMORIA_MAX)
+}
+
+fn pinta_ajustes(v: &Ventana, t: &Todo) {
+    let a = t.ajustes.lock().unwrap();
+    v.set_memoria(a.memoria_gb as i32);
+    v.set_memoria_tope(tope() as i32);
+    v.set_consejo(consejo(a.memoria_gb, memoria_total_gb()).into());
+    v.set_cerrar_al_jugar(a.cerrar_al_jugar);
+}
+
+fn guarda_ajustes(t: &Todo) {
+    let r = t.ajustes.lock().unwrap().guarda(&t.motor.rutas);
+    let Some(v) = t.ventana.upgrade() else { return };
+    pinta_ajustes(&v, t);
+    if let Err(e) = r {
+        v.set_consejo(format!("No pude guardar: {e}").into());
+    }
+}
+
+/// En pantallas chicas la ventana se encoge para no salirse.
+fn ajusta_a_la_pantalla(v: &Ventana) {
+    let w = v.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(1), move || {
+        let Some(v) = w.upgrade() else { return };
+        v.window().with_winit_window(|w| {
+            let Some(m) = w.current_monitor() else { return };
+            let (p, e) = (m.size().to_logical::<f64>(m.scale_factor()), m.position());
+            let (an, al) = (1120f64.min(p.width - 24.0), 700f64.min(p.height - 72.0));
+            let nuevo = slint::winit_030::winit::dpi::LogicalSize::new(an, al);
+            let _ = w.request_inner_size(nuevo);
+            let f = nuevo.to_physical::<i32>(m.scale_factor());
+            w.set_outer_position(slint::winit_030::winit::dpi::PhysicalPosition::new(
+                e.x + (m.size().width as i32 - f.width) / 2,
+                e.y + ((m.size().height as i32 - f.height) / 2 - 16).max(0),
+            ));
+        });
+    });
+}
+
+fn pinta(t: &Arc<Todo>, f: impl FnOnce(&Ventana) + Send + 'static) {
+    let _ = t.ventana.upgrade_in_event_loop(move |v| f(&v));
+}
+
+/// Corre algo fuera de la ventana, de una cosa a la vez.
+fn trabaja(t: &Arc<Todo>, f: impl FnOnce(&Arc<Todo>) -> Result<()> + Send + 'static) {
+    if t.ocupado.swap(true, Relaxed) {
+        return;
+    }
+    t.alto.store(false, Relaxed);
+    let t = t.clone();
+    std::thread::spawn(move || {
+        let r = f(&t);
+        t.ocupado.store(false, Relaxed);
+        if let Err(e) = r {
+            let pausa = t.alto.load(Relaxed);
+            let m = if pausa {
+                "En pausa. Lo que ya bajó se queda guardado.".to_string()
+            } else {
+                format!("{e:#}")
+            };
+            pinta(&t, move |v| {
+                v.set_mensaje(m.into());
+                v.set_estado(if pausa { Estado::Pendiente } else { Estado::Error });
+            });
+        }
+    });
+}
+
+fn megas(b: u64) -> String {
+    match b {
+        0..=1_048_575 => format!("{} KB", b.div_ceil(1024)),
+        _ => format!("{} MB", b.div_ceil(1 << 20)),
+    }
+}
+
+fn revisa(t: &Arc<Todo>) {
+    if let Some(v) = t.ventana.upgrade() {
+        v.set_estado(Estado::Revisando);
+        v.set_mensaje("Buscando actualizaciones".into());
+    }
+    trabaja(t, |t| {
+        let (m, en_linea) = t.motor.consulta()?;
+        let (listo, bytes) = t.motor.al_dia(&m)?;
+        let nuevo = sincroniza::Estado::lee(&t.motor.rutas).version.is_empty();
+        let mensaje = match (listo, en_linea) {
+            (true, true) => "Todo al día. ¡A jugar!".to_string(),
+            (true, false) => "Sin conexión con las actualizaciones. Puedes jugar con lo que tienes.".into(),
+            (false, _) if nuevo => format!("Primera vez: se prepara todo el juego, {} de mods.", megas(bytes)),
+            (false, _) if bytes == 0 => "Hay un cambio pequeño por aplicar.".into(),
+            _ => format!("Hay una actualización de {}. Solo se baja lo que cambió.", megas(bytes)),
+        };
+        let version = format!("{}, Minecraft {} con Forge", m.version, m.minecraft);
+        let nov: Vec<Noticia> = m
+            .novedades
+            .iter()
+            .take(3)
+            .map(|n| Noticia {
+                titulo: n.titulo.as_str().into(),
+                texto: n.texto.as_str().into(),
+                fecha: n.fecha.as_str().into(),
+            })
+            .collect();
+        *t.lista.lock().unwrap() = Some(m);
+        pinta(t, move |v| {
+            v.set_mensaje(mensaje.into());
+            v.set_version(version.into());
+            v.set_novedades(ModelRc::new(VecModel::from(nov)));
+            v.set_estado(if listo { Estado::Listo } else { Estado::Pendiente });
+        });
+        Ok(())
+    });
+}
+
+struct Pantalla {
+    t: Arc<Todo>,
+    hecho: AtomicI64,
+    total: AtomicU64,
+    ultima: Mutex<Instant>,
+}
+
+impl Pantalla {
+    fn muestra(&self) {
+        let (total, hecho) = (self.total.load(Relaxed), self.hecho.load(Relaxed).max(0) as u64);
+        if total == 0 {
+            return;
+        }
+        let hecho = hecho.min(total);
+        let cuanto = format!("{} de {}", megas(hecho), megas(total));
+        pinta(&self.t, move |v| {
+            v.set_avance(hecho as f32 / total as f32);
+            v.set_cuanto(cuanto.into());
+        });
+    }
+}
+
+impl Aviso for Pantalla {
+    fn etapa(&self, e: Etapa, total: u64) {
+        self.hecho.store(0, Relaxed);
+        self.total.store(total, Relaxed);
+        let texto = match e {
+            Etapa::Revisando => "Revisando archivos",
+            Etapa::Descargando => "Bajando mods",
+            Etapa::Cambiando => "Poniendo todo en su lugar",
+            Etapa::Java => "Bajando Java 17",
+            Etapa::Forge => "Instalando Forge, puede tardar unos minutos",
+            Etapa::Perfil => "Preparando el perfil",
+        };
+        let lleno = matches!(e, Etapa::Cambiando | Etapa::Perfil);
+        pinta(&self.t, move |v| {
+            v.set_etapa(texto.into());
+            v.set_cuanto("".into());
+            v.set_avance(if lleno { 1.0 } else { 0.0 });
+        });
+    }
+    fn avance(&self, b: i64) {
+        self.hecho.fetch_add(b, Relaxed);
+        let mut u = self.ultima.lock().unwrap();
+        let fin = self.hecho.load(Relaxed) >= self.total.load(Relaxed) as i64;
+        if fin || u.elapsed().as_millis() > 80 {
+            *u = Instant::now();
+            self.muestra();
+        }
+    }
+}
+
+fn actualiza(t: &Arc<Todo>, reparar: bool) {
+    if let Some(v) = t.ventana.upgrade() {
+        v.set_estado(Estado::Trabajando);
+        v.set_mensaje("Puedes dejarlo solo. Tus controles, mapas y ajustes no se tocan.".into());
+    }
+    trabaja(t, move |t| {
+        let m = t.lista.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("Falta la lista."))?;
+        let a = t.ajustes.lock().unwrap().clone();
+        let p = Pantalla {
+            t: t.clone(),
+            hecho: AtomicI64::new(0),
+            total: AtomicU64::new(0),
+            ultima: Mutex::new(Instant::now()),
+        };
+        match t.motor.actualiza(&m, &a, reparar, &t.alto, &p)? {
+            Fin::Listo => {
+                pinta(t, |v| {
+                    v.set_mensaje("Todo al día. ¡A jugar!".into());
+                    v.set_estado(Estado::Listo);
+                });
+                if !reparar {
+                    abre_el_juego(t);
+                }
+            }
+            Fin::Faltan(f) => {
+                let f: Vec<Falta> = f
+                    .iter()
+                    .map(|a| {
+                        let (Origen::Pagina(p) | Origen::Url(p)) = &a.origen;
+                        Falta {
+                            nombre: a.ruta.rsplit('/').next().unwrap_or("").into(),
+                            pagina: p.as_str().into(),
+                        }
+                    })
+                    .collect();
+                pinta(t, move |v| {
+                    v.set_mensaje("Lo demás ya bajó. Estos mods solo se pueden bajar desde su página.".into());
+                    v.set_faltan(ModelRc::new(VecModel::from(f)));
+                    v.set_estado(Estado::Faltan);
+                });
+            }
+        }
+        Ok(())
+    });
+}
+
+fn juega(t: &Arc<Todo>) {
+    trabaja(t, |t| {
+        abre_el_juego(t);
+        Ok(())
+    });
+}
+
+/// Si no se puede abrir, el juego sigue al día: solo se avisa y el botón
+/// queda en "Jugar".
+fn abre_el_juego(t: &Arc<Todo>) {
+    let abierto = (|| {
+        let m = t.lista.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("Falta la lista."))?;
+        let a = t.ajustes.lock().unwrap().clone();
+        oficial::pon_perfil(&t.motor.minecraft, &m, &a, &t.motor.rutas, &oficial::ahora())?;
+        oficial::abre()?;
+        Ok::<_, anyhow::Error>(a.cerrar_al_jugar)
+    })();
+    let mensaje = match abierto {
+        Ok(true) => {
+            let _ = slint::invoke_from_event_loop(|| {
+                let _ = slint::quit_event_loop();
+            });
+            return;
+        }
+        Ok(false) => "Se abrió Minecraft. Elige el perfil zazazines y dale a Jugar.".to_string(),
+        Err(e) => format!("{e:#}"),
+    };
+    pinta(t, move |v| v.set_mensaje(mensaje.into()));
+}

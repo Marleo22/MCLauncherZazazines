@@ -1,0 +1,198 @@
+//! Une todo: revisar, actualizar, instalar Forge y preparar el perfil.
+
+use crate::{
+    ajustes::Ajustes,
+    descarga::Red,
+    escribe_seguro, firma,
+    manifiesto::{Archivo, Manifiesto, Remoto},
+    oficial, sincroniza, Rutas,
+};
+use anyhow::{bail, Context, Result};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+
+/// La lista y su firma viajan en un solo archivo para que nunca se mezclen
+/// las de dos publicaciones.
+#[derive(Serialize, Deserialize)]
+pub struct Sobre {
+    pub datos: String,
+    pub firma: String,
+}
+
+impl Sobre {
+    pub fn abre(bytes: &[u8], publica: &str) -> Result<Manifiesto> {
+        let s: Self =
+            serde_json::from_slice(bytes).context("No entendí la lista de actualizaciones.")?;
+        firma::verifica(publica, s.datos.as_bytes(), &s.firma)?;
+        Manifiesto::lee(s.datos.as_bytes())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Etapa {
+    Revisando,
+    Descargando,
+    Cambiando,
+    Java,
+    Forge,
+    Perfil,
+}
+
+/// Lo que la ventana va mostrando.
+pub trait Aviso: Sync {
+    fn etapa(&self, e: Etapa, total: u64);
+    fn avance(&self, bytes: i64);
+}
+
+#[derive(Debug)]
+pub enum Fin {
+    Listo,
+    /// Hay que bajarlos a mano; al volver a intentar se encuentran solos.
+    Faltan(Vec<Archivo>),
+}
+
+pub struct Motor {
+    pub rutas: Rutas,
+    pub minecraft: PathBuf,
+    pub carpetas: Vec<PathBuf>,
+    pub red: Red,
+    pub url: String,
+    pub publica: String,
+}
+
+impl Motor {
+    fn guardada(&self) -> PathBuf {
+        self.rutas.base.join("actualizacion.json")
+    }
+
+    /// Consulta la lista. El booleano dice si es la de internet (true) o la
+    /// última guardada porque no hay conexión (false).
+    pub fn consulta(&self) -> Result<(Manifiesto, bool)> {
+        if self.url.is_empty() || self.publica.is_empty() {
+            bail!("Este launcher todavía no tiene configurado de dónde actualizarse.");
+        }
+        match self.red.trae(&self.url, 8 << 20) {
+            Ok(b) => {
+                let m = Sobre::abre(&b, &self.publica)?;
+                if m.numero < sincroniza::Estado::lee(&self.rutas).numero {
+                    bail!("La lista de actualizaciones es más vieja que la que ya tienes.");
+                }
+                escribe_seguro(&self.guardada(), &b)?;
+                Ok((m, true))
+            }
+            Err(e) => match fs::read(self.guardada()) {
+                Ok(b) => Ok((Sobre::abre(&b, &self.publica)?, false)),
+                Err(_) => Err(e),
+            },
+        }
+    }
+
+    pub fn forge_listo(&self, m: &Manifiesto) -> bool {
+        let id = m.id_forge();
+        let v = format!("{}-{}", m.minecraft, m.forge);
+        self.minecraft.join(format!("versions/{id}/{id}.json")).is_file()
+            && self
+                .minecraft
+                .join(format!("libraries/net/minecraftforge/forge/{v}/forge-{v}-client.jar"))
+                .is_file()
+    }
+
+    pub fn al_dia(&self, m: &Manifiesto) -> Result<(bool, u64)> {
+        sincroniza::recupera(&self.rutas)?;
+        let p = sincroniza::planea(m, &self.rutas, false)?;
+        Ok((p.vacio() && self.forge_listo(m), p.bytes()))
+    }
+
+    pub fn actualiza(
+        &self,
+        m: &Manifiesto,
+        a: &Ajustes,
+        reparar: bool,
+        alto: &AtomicBool,
+        aviso: &dyn Aviso,
+    ) -> Result<Fin> {
+        aviso.etapa(Etapa::Revisando, 0);
+        oficial::revisa(&self.minecraft)?;
+        sincroniza::recupera(&self.rutas)?;
+        let plan = sincroniza::planea(m, &self.rutas, reparar)?;
+        let av = |n| aviso.avance(n);
+        aviso.etapa(Etapa::Descargando, plan.bytes());
+        let faltan = sincroniza::descarga(&plan, &self.rutas, &self.red, &self.carpetas, alto, &av)?;
+        if !faltan.is_empty() {
+            return Ok(Fin::Faltan(faltan));
+        }
+        // Forge va antes del cambio: si falla, los mods siguen como estaban.
+        if reparar || !self.forge_listo(m) {
+            self.instala_forge(m, alto, aviso)?;
+        }
+        aviso.etapa(Etapa::Cambiando, 0);
+        sincroniza::aplica(m, &plan, &self.rutas)?;
+        aviso.etapa(Etapa::Perfil, 0);
+        oficial::pon_perfil(&self.minecraft, m, a, &self.rutas, &oficial::ahora())?;
+        Ok(Fin::Listo)
+    }
+
+    fn instala_forge(&self, m: &Manifiesto, alto: &AtomicBool, aviso: &dyn Aviso) -> Result<()> {
+        let java = match oficial::javas(&self.minecraft).into_iter().find(|j| j.is_file()) {
+            Some(j) => j,
+            None => self.java_propio(&m.java, alto, aviso)?,
+        };
+        let taller = self.rutas.base.join("forge");
+        aviso.etapa(Etapa::Forge, m.instalador.tamano);
+        let i = &m.instalador;
+        let jar = self
+            .red
+            .baja(&i.url, &i.sha256, i.tamano, &taller, alto, &|n| aviso.avance(n))
+            .context("No pude bajar Forge")?;
+        let mut c = Command::new(java);
+        c.arg("-jar").arg(&jar).arg("--installClient").arg(&self.minecraft).current_dir(&taller);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000); // sin ventana negra
+        }
+        let s = c.output().context("No pude abrir el instalador de Forge.")?;
+        let mut bitacora = s.stdout;
+        bitacora.extend(s.stderr);
+        let donde = taller.join("instalacion.log");
+        fs::write(&donde, &bitacora)?;
+        if !s.status.success() || !self.forge_listo(m) {
+            bail!("Forge no se pudo instalar. El detalle quedó en {}", donde.display());
+        }
+        fs::remove_file(&jar)?;
+        Ok(())
+    }
+
+    fn java_propio(&self, z: &Remoto, alto: &AtomicBool, aviso: &dyn Aviso) -> Result<PathBuf> {
+        let casa = self.rutas.java().join(&z.sha256[..12]);
+        if let Some(j) = busca_java(&casa) {
+            return Ok(j);
+        }
+        aviso.etapa(Etapa::Java, z.tamano);
+        let zip = self
+            .red
+            .baja(&z.url, &z.sha256, z.tamano, &self.rutas.java(), alto, &|n| aviso.avance(n))
+            .context("No pude bajar Java")?;
+        // Se abre aparte y se renombra al final: a medias no cuenta.
+        let temporal = self.rutas.java().join("abriendo");
+        if temporal.exists() {
+            fs::remove_dir_all(&temporal)?;
+        }
+        zip::ZipArchive::new(fs::File::open(&zip)?)?.extract(&temporal)?;
+        if casa.exists() {
+            fs::remove_dir_all(&casa)?;
+        }
+        fs::rename(&temporal, &casa)?;
+        fs::remove_file(&zip)?;
+        busca_java(&casa).context("El Java descargado no trae lo que esperaba.")
+    }
+}
+
+/// El zip trae una carpeta con la versión: `jdk-17.x-jre/bin/java.exe`.
+fn busca_java(casa: &Path) -> Option<PathBuf> {
+    let exe = if cfg!(windows) { "bin/java.exe" } else { "bin/java" };
+    fs::read_dir(casa).ok()?.flatten().map(|e| e.path().join(exe)).find(|p| p.is_file())
+}

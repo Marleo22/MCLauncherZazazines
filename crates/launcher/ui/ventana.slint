@@ -1,0 +1,393 @@
+import "fuentes/Rubik-Regular.ttf";
+import "fuentes/Rubik-Medium.ttf";
+import "fuentes/Rubik-SemiBold.ttf";
+import "fuentes/Rubik-Bold.ttf";
+import "fuentes/Silkscreen-Bold.ttf";
+import { AboutSlint, Palette, ScrollView } from "std-widgets.slint";
+
+// Los mismos colores que en Figma.
+global C {
+    out property <color> fondo: #0B0C13;
+    out property <color> panel: #161823;
+    out property <color> alto: #222536;
+    out property <color> borde: #343850;
+    out property <color> texto: #FFFFFF;
+    out property <color> suave: #B9BDD0;
+    out property <color> rojo: #D9222B;
+    out property <color> rojo-oscuro: #7E0D14;
+    out property <color> cian: #4CCBF2;
+    out property <color> verde: #4ED68A;
+}
+
+export enum Estado { revisando, pendiente, listo, trabajando, faltan, error }
+export struct Falta { nombre: string, pagina: string }
+export struct Noticia { titulo: string, texto: string, fecha: string }
+
+component T inherits Text {
+    color: C.texto;
+    font-size: 15px;
+}
+
+component Foco inherits Rectangle {
+    in property <bool> activo;
+    if activo: Rectangle {
+        x: -3px; y: -3px;
+        width: root.width + 6px; height: root.height + 6px;
+        border-radius: 8px;
+        border-width: 2px;
+        border-color: C.cian;
+    }
+}
+
+component Boton inherits Rectangle {
+    in property <string> texto;
+    in property <bool> grande;
+    in property <bool> activo: true;
+    callback pulsado();
+    height: grande ? 64px : 42px;
+    min-width: grande ? 330px : t.preferred-width + 36px;
+    border-radius: 5px;
+    background: grande ? C.rojo-oscuro : transparent;
+    accessible-role: button;
+    accessible-label: texto;
+    accessible-enabled: activo;
+    accessible-action-default => { if (root.activo) { root.pulsado(); } }
+    forward-focus: f;
+    Rectangle {
+        y: root.grande && toque.pressed ? 4px : 0px;
+        height: root.grande ? parent.height - 5px : parent.height;
+        border-radius: 5px;
+        background: !root.activo ? C.alto : root.grande
+            ? (toque.has-hover ? #EB3540 : C.rojo)
+            : (toque.has-hover ? C.borde : C.alto);
+        t := T {
+            text: root.texto;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            font-family: root.grande ? "Silkscreen" : "Rubik";
+            font-weight: root.grande ? 700 : 600;
+            font-size: root.grande ? 21px : 15px;
+            letter-spacing: root.grande ? -1.8px : 0px;
+        }
+    }
+    Foco { activo: f.has-focus; }
+    f := FocusScope {
+        enabled: root.activo;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.pulsado(); return accept; }
+            reject
+        }
+    }
+    toque := TouchArea {
+        enabled: root.activo;
+        mouse-cursor: pointer;
+        clicked => { root.pulsado(); }
+    }
+}
+
+component Nav inherits Rectangle {
+    in property <string> texto;
+    in property <image> icono;
+    in property <bool> aqui;
+    callback pulsado();
+    width: 64px; height: 56px;
+    border-radius: 6px;
+    background: aqui ? C.rojo : toque.has-hover ? C.alto : transparent;
+    accessible-role: tab;
+    accessible-label: texto;
+    accessible-item-selected: aqui;
+    accessible-action-default => { root.pulsado(); }
+    forward-focus: f;
+    Image { source: root.icono; width: 20px; height: 20px; y: 8px; }
+    T { text: root.texto; font-size: 13px; font-weight: 500; y: 32px; width: 100%; horizontal-alignment: center; }
+    Foco { activo: f.has-focus; }
+    f := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.pulsado(); return accept; }
+            reject
+        }
+    }
+    toque := TouchArea { mouse-cursor: pointer; clicked => { root.pulsado(); } }
+}
+
+component BotonVentana inherits Rectangle {
+    in property <string> nombre;
+    in property <string> trazo;
+    callback pulsado();
+    width: 38px; height: 38px;
+    border-radius: 5px;
+    background: toque.has-hover ? C.borde : C.fondo.with-alpha(0.8);
+    accessible-role: button;
+    accessible-label: nombre;
+    accessible-action-default => { root.pulsado(); }
+    Path { width: 12px; height: 12px; viewbox-width: 12; viewbox-height: 12; commands: root.trazo; stroke: white; stroke-width: 2px; }
+    toque := TouchArea { clicked => { root.pulsado(); } }
+}
+
+component Progreso inherits Rectangle {
+    in property <float> valor;
+    width: 392px; height: 34px;
+    border-radius: 5px;
+    background: C.fondo.with-alpha(0.85);
+    accessible-role: progress-indicator;
+    accessible-label: "Progreso";
+    accessible-value: round(valor * 100);
+    accessible-value-maximum: 100;
+    for i in 20: Rectangle {
+        x: 5px + i * 19.2px; y: 5px;
+        width: 16.2px; height: 24px;
+        border-radius: 2px;
+        background: (i + 0.5) / 20 <= root.valor ? C.rojo : C.alto;
+    }
+}
+
+component Interruptor inherits Rectangle {
+    in property <bool> si;
+    in property <string> nombre;
+    callback cambia();
+    width: 50px; height: 28px;
+    border-radius: 4px;
+    background: si ? C.rojo : C.borde;
+    accessible-role: switch;
+    accessible-label: nombre;
+    accessible-checkable: true;
+    accessible-checked: si;
+    accessible-action-default => { root.cambia(); }
+    forward-focus: f;
+    Rectangle { x: root.si ? 25px : 3px; y: 3px; width: 22px; height: 22px; border-radius: 3px; background: white; }
+    Foco { activo: f.has-focus; }
+    f := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.cambia(); return accept; }
+            reject
+        }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.cambia(); } }
+}
+
+export component Ventana inherits Window {
+    title: "Zazalauncher";
+    icon: @image-url("img/cara.png");
+    background: C.fondo;
+    no-frame: true;
+    default-font-family: "Rubik";
+    preferred-width: 1120px;
+    preferred-height: 700px;
+    min-width: 900px;
+    min-height: 540px;
+
+    in-out property <int> pantalla: 0;
+    in property <Estado> estado: Estado.revisando;
+    in property <string> mensaje: "Buscando actualizaciones";
+    in property <string> version;
+    in property <string> boton-error: "Reintentar";
+    in property <string> etapa;
+    in property <string> cuanto;
+    in property <float> avance;
+    in property <[Falta]> faltan;
+    in property <[Noticia]> novedades;
+    in property <int> memoria: 6;
+    in property <int> memoria-tope: 10;
+    in property <string> consejo;
+    in property <bool> cerrar-al-jugar: true;
+
+    callback principal();
+    callback pausar();
+    callback reparar();
+    callback abrir(string);
+    callback elige-memoria(int);
+    callback cambia-cerrar();
+    callback mover();
+    callback minimizar();
+    callback cerrar();
+
+    init => { Palette.color-scheme = ColorScheme.dark; }
+
+    property <length> util: self.width - 76px;
+    property <bool> ocupado: estado == Estado.trabajando || estado == Estado.revisando;
+
+    // Inicio
+    if pantalla == 0: Rectangle {
+        x: 76px; width: root.util;
+        Image {
+            y: 0; x: 0;
+            width: parent.width;
+            height: self.width * 756 / 1344;
+            source: @image-url("img/escena.jpg");
+        }
+        VerticalLayout {
+            x: 32px; y: max(84px, root.height * 0.17);
+            width: 420px;
+            alignment: start;
+            spacing: 14px;
+            Rectangle {
+                height: 68px;
+                Text { text: "Bosses World"; x: 0; y: 5px; font-family: "Silkscreen"; font-weight: 700; font-size: 58px; letter-spacing: -5px; color: #000000A0; }
+                Text { text: "Bosses World"; x: 0; y: 0; font-family: "Silkscreen"; font-weight: 700; font-size: 58px; letter-spacing: -5px; color: C.texto; }
+            }
+            T { text: root.mensaje; font-size: 16px; wrap: word-wrap; accessible-role: text; }
+            if root.estado != Estado.trabajando: HorizontalLayout {
+                alignment: start;
+                Boton {
+                    grande: true;
+                    activo: !root.ocupado;
+                    texto: root.estado == Estado.revisando ? "Revisando" :
+                        root.estado == Estado.listo ? "Jugar" :
+                        root.estado == Estado.faltan ? (root.faltan.length == 1 ? "Ya lo bajé" : "Ya los bajé") :
+                        root.estado == Estado.error ? root.boton-error : "Actualizar y jugar";
+                    pulsado => { root.principal(); }
+                }
+            }
+            if root.estado == Estado.trabajando: VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                HorizontalLayout { alignment: start; Progreso { valor: root.avance; } }
+                HorizontalLayout {
+                    width: 392px;
+                    T { text: root.etapa; font-weight: 500; horizontal-stretch: 1; }
+                    T { text: root.cuanto; font-weight: 700; }
+                }
+                HorizontalLayout { alignment: start; Boton { texto: "Pausar"; pulsado => { root.pausar(); } } }
+            }
+            if root.version != "": T { text: root.version; font-size: 13px; color: C.suave; }
+        }
+
+        if root.estado == Estado.faltan: Rectangle {
+            x: 32px; width: parent.width - 64px;
+            height: min(250px, root.height * 0.36);
+            y: parent.height - self.height - 24px;
+            background: C.panel;
+            border-radius: 6px;
+            VerticalLayout {
+                padding: 16px; spacing: 10px;
+                T { text: root.faltan.length == 1 ? "Baja este mod y déjalo en Descargas" : "Baja estos " + root.faltan.length + " mods y déjalos en Descargas"; font-weight: 700; font-size: 17px; }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start; spacing: 6px; padding-right: 14px;
+                        for f in root.faltan: HorizontalLayout {
+                            spacing: 12px;
+                            T { text: f.nombre; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                            Boton { horizontal-stretch: 0; width: 130px; texto: "Abrir página"; pulsado => { root.abrir(f.pagina); } }
+                        }
+                    }
+                }
+            }
+        }
+        if root.estado != Estado.faltan && root.novedades.length > 0: VerticalLayout {
+            x: 32px; width: parent.width - 64px;
+            y: parent.height - self.height - 28px;
+            height: self.preferred-height;
+            spacing: 12px;
+            T { text: "Novedades"; font-size: 18px; font-weight: 700; }
+            HorizontalLayout {
+                spacing: 14px;
+                alignment: start;
+                for n in root.novedades: Rectangle {
+                    background: C.panel;
+                    border-radius: 6px;
+                    width: (root.util - 64px - 14px * (root.novedades.length - 1)) / root.novedades.length;
+                    VerticalLayout {
+                        padding: 16px; spacing: 6px; alignment: start;
+                        T { text: n.titulo; font-weight: 600; font-size: 16px; wrap: word-wrap; }
+                        T { text: n.texto; font-size: 14px; color: C.suave; wrap: word-wrap; }
+                        T { text: n.fecha; font-size: 13px; color: C.cian; }
+                    }
+                }
+            }
+        }
+    }
+
+    // Ajustes
+    if pantalla == 1: Rectangle {
+        x: 76px; width: root.util;
+        Image {
+            x: parent.width - self.width; y: 0;
+            height: parent.height; width: self.height * 530 / 756;
+            source: @image-url("img/rata.jpg");
+        }
+        VerticalLayout {
+            x: 32px; y: 72px; width: min(560px, parent.width - 64px);
+            alignment: start; spacing: 12px;
+            Text { text: "Ajustes"; font-family: "Silkscreen"; font-weight: 700; font-size: 36px; letter-spacing: -3px; color: C.texto; }
+            Rectangle {
+                background: C.panel; border-radius: 6px;
+                VerticalLayout {
+                    padding: 18px; spacing: 12px;
+                    HorizontalLayout {
+                        T { text: "Memoria para el juego"; font-weight: 600; font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
+                        T { text: root.memoria + " GB"; font-weight: 700; font-size: 24px; }
+                    }
+                    Rectangle {
+                        height: 26px;
+                        accessible-role: slider;
+                        accessible-label: "Memoria para el juego en GB";
+                        accessible-value: root.memoria;
+                        accessible-value-minimum: 4;
+                        accessible-value-maximum: root.memoria-tope;
+                        accessible-value-step: 1;
+                        accessible-action-increment => { root.elige-memoria(root.memoria + 1); }
+                        accessible-action-decrement => { root.elige-memoria(root.memoria - 1); }
+                        fm := FocusScope {
+                            key-pressed(e) => {
+                                if (e.text == Key.RightArrow) { root.elige-memoria(root.memoria + 1); return accept; }
+                                if (e.text == Key.LeftArrow) { root.elige-memoria(root.memoria - 1); return accept; }
+                                reject
+                            }
+                        }
+                        Foco { activo: fm.has-focus; }
+                        for i in root.memoria-tope: Rectangle {
+                            property <length> paso: (parent.width + 5px) / root.memoria-tope;
+                            x: i * self.paso; width: self.paso - 5px; height: 100%;
+                            border-radius: 3px;
+                            background: i < root.memoria ? C.rojo : toca.has-hover ? C.borde : C.alto;
+                            toca := TouchArea { mouse-cursor: pointer; clicked => { root.elige-memoria(i + 1); } }
+                        }
+                    }
+                    T { text: root.consejo; font-size: 14px; color: C.suave; wrap: word-wrap; }
+                }
+            }
+            Rectangle {
+                background: C.panel; border-radius: 6px;
+                HorizontalLayout {
+                    padding: 16px; spacing: 16px;
+                    VerticalLayout {
+                        spacing: 3px; horizontal-stretch: 1;
+                        T { text: "Cerrar al jugar"; font-weight: 600; font-size: 16px; }
+                        T { text: "El launcher se cierra cuando abre Minecraft."; font-size: 14px; color: C.suave; }
+                    }
+                    VerticalLayout { alignment: center; Interruptor { nombre: "Cerrar al jugar"; si: root.cerrar-al-jugar; cambia => { root.cambia-cerrar(); } } }
+                }
+            }
+            HorizontalLayout {
+                alignment: start; spacing: 12px;
+                Boton { texto: "Reparar archivos del juego"; activo: !root.ocupado; pulsado => { root.pantalla = 0; root.reparar(); } }
+            }
+            HorizontalLayout { alignment: start; AboutSlint { width: 120px; height: 60px; } }
+        }
+    }
+
+    // Barra superior: también sirve para arrastrar la ventana.
+    TouchArea {
+        x: 76px; y: 0; width: root.util - 110px; height: 60px;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.mover(); }
+        }
+    }
+    HorizontalLayout {
+        x: root.width - self.width - 20px; y: 16px;
+        width: self.preferred-width; height: 38px;
+        spacing: 8px;
+        BotonVentana { nombre: "Minimizar"; trazo: "M 1 6 L 11 6"; pulsado => { root.minimizar(); } }
+        BotonVentana { nombre: "Cerrar"; trazo: "M 1 1 L 11 11 M 11 1 L 1 11"; pulsado => { root.cerrar(); } }
+    }
+
+    // Barra lateral
+    Rectangle {
+        x: 0; width: 76px;
+        background: C.fondo;
+        Image { source: @image-url("img/cara.png"); y: 18px; width: 44px; height: 44px; image-rendering: pixelated; }
+        Nav { y: 92px; texto: "Inicio"; icono: @image-url("img/inicio.svg"); aqui: root.pantalla == 0; pulsado => { root.pantalla = 0; } }
+        Nav { y: parent.height - 74px; texto: "Ajustes"; icono: @image-url("img/ajustes.svg"); aqui: root.pantalla == 1; pulsado => { root.pantalla = 1; } }
+    }
+}

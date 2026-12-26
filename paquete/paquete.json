@@ -1,0 +1,179 @@
+{
+  "version": "Bosses World 1",
+  "minecraft": "1.20.1",
+  "forge": "47.4.10",
+  "instalador": {
+    "url": "https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.10/forge-1.20.1-47.4.10-installer.jar",
+    "sha256": "1912760b4cb6b803d8a826de603c9076b1da71ec2765e9a1f8c1ca78f65278e3",
+    "tamano": 6078070
+  },
+  "java": {
+    "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jre_x64_windows_hotspot_17.0.21.1_2.zip",
+    "sha256": "739d8f2fd286dc2736d55cc8c9260980baefd275ad48cda242335bb0f08e0795",
+    "tamano": 43874958
+  },
+  "base_propios": "https://github.com/Marleo22/MCLauncherZazazines/releases/latest/download/",
+  "solo_servidor": [
+    "mods/calma-1.0.0.jar",
+    "mods/chunkfix-1.0.0.jar",
+    "mods/duelos-1.0.0.jar",
+    "mods/verreceta-1.2.2.jar",
+    "mods/vetas-1.0.0.jar"
+  ],
+  "solo_si_falta": [],
+  "novedades": [],
+  "fuentes": {
+    "mods/BOMD-Forge-1.20.1-1.1.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/bosses-of-mass-destruction-forge/files/5057880"
+    },
+    "mods/Cataclysm Reinforcement-Forge-1.20.1-1.00.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/cataclysm-reinforcement/files/8614539"
+    },
+    "mods/CerbonsApi-Forge-1.20.1-1.0.0.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/cerbons-api/files/4992038"
+    },
+    "mods/Clumps-forge-1.20.1-12.0.0.4.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/clumps/files/5278538"
+    },
+    "mods/DreamCasLib 1.0.1 - 1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/dreamcaslib/files/6869654"
+    },
+    "mods/MyBossMusic-1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"
+    },
+    "mods/StructureCompass-1.20.1-2.3.0.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/structure-compass/files/8438218"
+    },
+    "mods/TerraBlender-forge-1.20.1-3.0.1.10.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/terrablender/files/6290448"
+    },
+    "mods/Yazz's Dungeons The Sequel - 1.20.1 - 1.0.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/yazzs-dungeons-the-sequel/files/8626439"
+    },
+    "mods/amethystcrabspawn-1.0.0-forge-1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/ameythst-crab-summoning-l-enders-cataclysm-addon/files/6459382"
+    },
+    "mods/balm-forge-1.20.1-7.3.44.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/balm/files/8969708"
+    },
+    "mods/bossesunleashed-1.0.4-hotfix.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/bosses-unleashed/files/7704181"
+    },
+    "mods/bossmod-1.0.0-forge-1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"
+    },
+    "mods/brutality-0.8.5-1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/brutality-a-terramity-addon/files/7224161"
+    },
+    "mods/caelus-forge-3.2.0+1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/caelus/files/5281700"
+    },
+    "mods/configured-forge-1.20.1-2.2.3.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/configured/files/5180900"
+    },
+    "mods/copper-golem-refined-forge-1.20.1-1.3.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/copper-golem-refined/files/9978589"
+    },
+    "mods/copper_backport_fix-1.0.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/copper-backport-fix/files/8845859"
+    },
+    "mods/corpse-forge-1.20.1-1.0.23.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/corpse/files/7018272"
+    },
+    "mods/cosmeticarmorreworked-1.20.1-v1a.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/cosmetic-armor-reworked/files/4600191"
+    },
+    "mods/darkmobs-forge-1.20.1-1.2.0a.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/darkmobs/files/6857198"
+    },
+    "mods/doki-1.5.0.jar": "propio",
+    "mods/easy-villagers-forge-1.20.1-1.1.23.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/easy-villagers/files/5724570"
+    },
+    "mods/exo_mech-1.3.0.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/exo-mechs/files/9297091"
+    },
+    "mods/flame_chase_artifacts-1.1.91.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/fca-flame-chase-artifacts-new/files/9286656"
+    },
+    "mods/floral_rite_bloom_curios-1.1.11-hotfix.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"
+    },
+    "mods/foolishfixmod-1.2.0.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/foolish-unofficial-patch/files/8021054"
+    },
+    "mods/ftb-library-forge-2001.2.13.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/ftb-library-forge/files/8226927"
+    },
+    "mods/ftb-quests-forge-2001.4.22.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge/files/8078538"
+    },
+    "mods/ftb-ranks-forge-2001.1.7.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/ftb-ranks-forge/files/6522073"
+    },
+    "mods/ftb-teams-forge-2001.3.2.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/ftb-teams-forge/files/7499810"
+    },
+    "mods/geckolib-forge-1.20.1-4.8.4.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/geckolib/files/8285794"
+    },
+    "mods/gtbcs_geomancy_plus-2.0.0-1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/gtbcs-geomancy-plus/files/7580390"
+    },
+    "mods/herobrine_prime.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/herobrine-prime/files/6546096"
+    },
+    "mods/infinity-2.7.3+1.20.1-forge.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/infinite-dimensions/files/8923387"
+    },
+    "mods/legendarycreatures-1.20.1-1.1.3.6.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/legendary-creatures/files/9317088"
+    },
+    "mods/lethality_0.4.1_1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/lethality-a-terramity-addon/files/7332696"
+    },
+    "mods/oddities-1.0.1-forge-1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/bosses-oddities/files/8504891"
+    },
+    "mods/portablewardrobearmorswap-1.0.2.5-forge-1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/portable-wardrobes-easy-armor-swap/files/5732534"
+    },
+    "mods/qliphoth_armaments-1.20.1-2.0.4.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/qliphoth-armaments/files/8350340"
+    },
+    "mods/recipechanger-1.1.0.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"
+    },
+    "mods/riftfall-1.9.0.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/riftfall-sci-fi-twilight-forest-giant-climbable/files/9150456"
+    },
+    "mods/roacw-1.2.2.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/remnants-of-a-cruel-world/files/9237046"
+    },
+    "mods/roaring_configs-1.0.3.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/roaring-fix-configs"
+    },
+    "mods/roaring_fix-0.1.0.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/modpacks/bosses-world"
+    },
+    "mods/slashh-2.8-all.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/slashh/files/9248324"
+    },
+    "mods/sophisticatedbackpacks-1.20.1-3.26.18.2237.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/sophisticated-backpacks/files/9373688"
+    },
+    "mods/sophisticatedcore-1.20.1-1.5.19.2441.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/sophisticated-core/files/9373650"
+    },
+    "mods/supreme_sorcerer-1.0.5.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/ss-supreme-sorcerer-imitation-of-supreme-witch/files/9310623"
+    },
+    "mods/trashslot-forge-1.20.1-15.1.5.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/trashslot/files/8019497"
+    },
+    "mods/traveloptics-6.3.0-1.20.1.jar": {
+      "pagina": "https://www.curseforge.com/minecraft/mc-mods/to-tweaks-irons-spells/files/7424522"
+    }
+  },
+  "incluir": []
+}
