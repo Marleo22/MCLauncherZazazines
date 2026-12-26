@@ -61,8 +61,9 @@ $archivos = (Get-ChildItem -LiteralPath $salida).FullName
 gh release create "mods-$marca" @archivos --repo $repo --target main --latest --title "Mods $marca" --notes 'Lista de mods actualizada.'
 if ($LASTEXITCODE -ne 0) { throw 'GitHub no aceptó la publicación. Revisa si quedó un borrador en Releases.' }
 
+# GitHub puede tardar más de un minuto en mostrar la lista nueva.
 $esperada = (Get-FileHash -LiteralPath "$salida\actualizacion.json").Hash
-for ($i = 0; $i -lt 12; $i++) {
+for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep 5
     try {
         Invoke-WebRequest -UseBasicParsing "$ultima/actualizacion.json" -OutFile "$taller\publicada.json"
