@@ -11,8 +11,12 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::AtomicBool;
+use std::io::{BufRead, BufReader, Read};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Cuánto escribe el instalador de Forge 47.4 en una instalación completa.
+const RENGLONES_FORGE: u64 = 35153;
 
 /// La lista y su firma viajan en un solo archivo para que nunca se mezclen
 /// las de dos publicaciones.
@@ -38,6 +42,8 @@ pub enum Etapa {
     Importando,
     Cambiando,
     Java,
+    BajandoForge,
+    /// El total son renglones del instalador, no bytes.
     Forge,
     Perfil,
 }
@@ -147,7 +153,7 @@ impl Motor {
             None => self.java_propio(&m.java, alto, aviso)?,
         };
         let taller = self.rutas.base.join("forge");
-        aviso.etapa(Etapa::Forge, m.instalador.tamano);
+        aviso.etapa(Etapa::BajandoForge, m.instalador.tamano);
         let i = &m.instalador;
         let jar = self
             .red
@@ -160,12 +166,33 @@ impl Motor {
             use std::os::windows::process::CommandExt;
             c.creation_flags(0x0800_0000); // sin ventana negra
         }
-        let s = c.output().context("No pude abrir el instalador de Forge.")?;
-        let mut bitacora = s.stdout;
-        bitacora.extend(s.stderr);
+        c.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
+        aviso.etapa(Etapa::Forge, RENGLONES_FORGE);
+        let perfil = oficial::PerfilForge::recuerda(&self.minecraft);
+        let mut hijo = c.spawn().context("No pude abrir el instalador de Forge.")?;
+        let mut errores = hijo.stderr.take().unwrap();
+        let hilo = std::thread::spawn(move || {
+            let mut b = vec![];
+            let _ = errores.read_to_end(&mut b);
+            b
+        });
+        let mut bitacora = vec![];
+        let mut salida = BufReader::new(hijo.stdout.take().unwrap());
+        while salida.read_until(b'\n', &mut bitacora)? > 0 {
+            aviso.avance(1);
+            if alto.load(Ordering::Relaxed) {
+                let _ = hijo.kill();
+                let _ = hijo.wait();
+                perfil.restaura()?;
+                bail!("Pausado.");
+            }
+        }
+        let estado = hijo.wait()?;
+        bitacora.extend(hilo.join().unwrap_or_default());
         let donde = taller.join("instalacion.log");
         fs::write(&donde, &bitacora)?;
-        if !s.status.success() || !self.forge_listo(m) {
+        perfil.restaura()?;
+        if !estado.success() || !self.forge_listo(m) {
             bail!("Forge no se pudo instalar. El detalle quedó en {}", donde.display());
         }
         fs::remove_file(&jar)?;

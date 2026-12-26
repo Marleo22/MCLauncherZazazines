@@ -351,9 +351,13 @@ fn si_forge_falla_los_mods_no_cambian() {
     t.publica(vec![a]);
     assert!(t.corre(false).unwrap_err().to_string().contains("Forge no se pudo instalar"));
     assert!(t.lee("mods/a.jar").is_none());
-    guion(r#"[ "$3" = --installClient ] && mkdir -p "$4/versions/1.20.1-forge-47.4.10" && echo x > "$4/versions/1.20.1-forge-47.4.10/1.20.1-forge-47.4.10.json""#);
+    // Como el instalador real: deja su propio perfil "forge".
+    guion(r#"echo '{"profiles":{"mio":{"name":"Mio"},"forge":{"name":"forge"}}}' > "$4/launcher_profiles.json"; [ "$3" = --installClient ] && mkdir -p "$4/versions/1.20.1-forge-47.4.10" && echo x > "$4/versions/1.20.1-forge-47.4.10/1.20.1-forge-47.4.10.json""#);
     assert!(matches!(t.corre(false).unwrap(), Fin::Listo));
     assert_eq!(t.lee("mods/a.jar").unwrap(), "A1");
+    let v: serde_json::Value = serde_json::from_slice(&fs::read(t.m.minecraft.join("launcher_profiles.json")).unwrap()).unwrap();
+    let nombres: Vec<_> = v["profiles"].as_object().unwrap().keys().collect();
+    assert_eq!(nombres, ["mio", "zazazines"], "el perfil de Forge no debe quedarse");
 }
 
 #[test]

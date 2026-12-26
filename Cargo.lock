@@ -6015,7 +6015,7 @@ dependencies = [
 
 [[package]]
 name = "zaza-nucleo"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -6032,7 +6032,7 @@ dependencies = [
 
 [[package]]
 name = "zaza-publicar"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "serde",
@@ -6044,7 +6044,7 @@ dependencies = [
 
 [[package]]
 name = "zazalauncher"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "open",

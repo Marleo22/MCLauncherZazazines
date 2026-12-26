@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use zaza_nucleo::{
-    ajustes::{consejo, memoria_total_gb, Ajustes, MEMORIA_MAX, MEMORIA_MIN},
+    ajustes::{consejo, memoria_total_gb, recomendada, tope, Ajustes, MEMORIA_MIN},
     descarga::Red,
     instalar::{Aviso, Etapa, Fin, Motor},
     manifiesto::{Manifiesto, Origen},
@@ -143,7 +143,7 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
     v.on_elige_memoria({
         let t = t.clone();
         move |g| {
-            t.ajustes.lock().unwrap().memoria_gb = (g.max(0) as u32).clamp(MEMORIA_MIN, tope());
+            t.ajustes.lock().unwrap().memoria_gb = (g.max(0) as u32).clamp(MEMORIA_MIN, tope(memoria_total_gb()));
             guarda_ajustes(&t);
         }
     });
@@ -161,16 +161,13 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
     Ok(Some(candado))
 }
 
-/// Nunca ofrece más memoria de la que tiene la PC.
-fn tope() -> u32 {
-    memoria_total_gb().clamp(MEMORIA_MIN, MEMORIA_MAX)
-}
-
 fn pinta_ajustes(v: &Ventana, t: &Todo) {
     let a = t.ajustes.lock().unwrap();
     v.set_memoria(a.memoria_gb as i32);
-    v.set_memoria_tope(tope() as i32);
-    v.set_consejo(consejo(a.memoria_gb, memoria_total_gb()).into());
+    let total = memoria_total_gb();
+    v.set_memoria_tope(tope(total) as i32);
+    v.set_memoria_recomendada(recomendada(total) as i32);
+    v.set_consejo(consejo(a.memoria_gb, total).into());
     v.set_cerrar_al_jugar(a.cerrar_al_jugar);
 }
 
@@ -225,6 +222,9 @@ fn trabaja(t: &Arc<Todo>, f: impl FnOnce(&Arc<Todo>) -> Result<()> + Send + 'sta
                 format!("{e:#}")
             };
             pinta(&t, move |v| {
+                if v.get_animo() == Animo::Corre {
+                    v.set_animo(if pausa { Animo::Duerme } else { Animo::Cae });
+                }
                 v.set_mensaje(m.into());
                 v.set_estado(if pausa { Estado::Pendiente } else { Estado::Error });
             });
@@ -242,6 +242,7 @@ fn megas(b: u64) -> String {
 fn revisa(t: &Arc<Todo>) {
     if let Some(v) = t.ventana.upgrade() {
         v.set_estado(Estado::Revisando);
+        v.set_animo(Animo::Nada);
         v.set_mensaje("Buscando actualizaciones".into());
     }
     trabaja(t, |t| {
@@ -282,6 +283,8 @@ struct Pantalla {
     hecho: AtomicI64,
     total: AtomicU64,
     ultima: Mutex<Instant>,
+    /// Forge avanza por renglones: ahí no se muestran megas.
+    megas: AtomicBool,
 }
 
 impl Pantalla {
@@ -291,7 +294,11 @@ impl Pantalla {
             return;
         }
         let hecho = hecho.min(total);
-        let cuanto = format!("{} de {}", megas(hecho), megas(total));
+        let cuanto = if self.megas.load(Relaxed) {
+            format!("{} de {}", megas(hecho), megas(total))
+        } else {
+            format!("{} %", hecho * 100 / total)
+        };
         pinta(&self.t, move |v| {
             v.set_avance(hecho as f32 / total as f32);
             v.set_cuanto(cuanto.into());
@@ -303,13 +310,15 @@ impl Aviso for Pantalla {
     fn etapa(&self, e: Etapa, total: u64) {
         self.hecho.store(0, Relaxed);
         self.total.store(total, Relaxed);
+        self.megas.store(e != Etapa::Forge, Relaxed);
         let texto = match e {
             Etapa::Revisando => "Revisando archivos",
             Etapa::Descargando => "Bajando mods",
             Etapa::Importando => "Trayendo tus controles y mapas",
             Etapa::Cambiando => "Poniendo todo en su lugar",
             Etapa::Java => "Bajando Java 17",
-            Etapa::Forge => "Instalando Forge, puede tardar unos minutos",
+            Etapa::BajandoForge => "Bajando Forge",
+            Etapa::Forge => "Instalando Forge, tarda un poco",
             Etapa::Perfil => "Preparando el perfil",
         };
         let lleno = matches!(e, Etapa::Cambiando | Etapa::Perfil);
@@ -333,6 +342,8 @@ impl Aviso for Pantalla {
 fn actualiza(t: &Arc<Todo>, reparar: bool) {
     if let Some(v) = t.ventana.upgrade() {
         v.set_estado(Estado::Trabajando);
+        v.set_avance(0.0);
+        v.set_animo(Animo::Corre);
         v.set_mensaje("Puedes dejarlo solo. Tus controles, mapas y ajustes no se tocan.".into());
     }
     trabaja(t, move |t| {
@@ -343,14 +354,18 @@ fn actualiza(t: &Arc<Todo>, reparar: bool) {
             hecho: AtomicI64::new(0),
             total: AtomicU64::new(0),
             ultima: Mutex::new(Instant::now()),
+            megas: AtomicBool::new(true),
         };
         match t.motor.actualiza(&m, &a, reparar, &t.alto, &p)? {
             Fin::Listo => {
-                pinta(t, |v| {
+                pinta(t, move |v| {
                     v.set_mensaje("Todo al día. ¡A jugar!".into());
-                    v.set_estado(Estado::Listo);
+                    v.set_animo(Animo::Come);
+                    v.set_estado(if reparar { Estado::Listo } else { Estado::Abriendo });
                 });
                 if !reparar {
+                    // Que alcance a comerse el queso antes de abrir el juego.
+                    std::thread::sleep(std::time::Duration::from_millis(2300));
                     abre_el_juego(t);
                 }
             }
@@ -368,6 +383,7 @@ fn actualiza(t: &Arc<Todo>, reparar: bool) {
                 pinta(t, move |v| {
                     v.set_mensaje("Lo demás ya bajó. Estos mods solo se pueden bajar desde su página.".into());
                     v.set_faltan(ModelRc::new(VecModel::from(f)));
+                    v.set_animo(Animo::Nada);
                     v.set_estado(Estado::Faltan);
                 });
             }
@@ -389,6 +405,9 @@ fn abre_el_juego(t: &Arc<Todo>) {
     let abierto = (|| {
         let m = t.lista.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("Falta la lista."))?;
         let a = t.ajustes.lock().unwrap().clone();
+        if oficial::abierto() {
+            anyhow::bail!("El launcher oficial de Minecraft está abierto. Ciérralo y toca Jugar otra vez.");
+        }
         oficial::pon_perfil(&t.motor.minecraft, &m, &a, &t.motor.rutas, &oficial::ahora())?;
         oficial::abre()?;
         Ok::<_, anyhow::Error>(a.cerrar_al_jugar)
@@ -403,5 +422,8 @@ fn abre_el_juego(t: &Arc<Todo>) {
         Ok(false) => "Se abrió Minecraft. Elige el perfil zazazines y dale a Jugar.".to_string(),
         Err(e) => format!("{e:#}"),
     };
-    pinta(t, move |v| v.set_mensaje(mensaje.into()));
+    pinta(t, move |v| {
+        v.set_mensaje(mensaje.into());
+        v.set_estado(Estado::Listo);
+    });
 }

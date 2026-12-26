@@ -32,6 +32,51 @@ pub fn revisa(mc: &Path) -> Result<()> {
     Ok(())
 }
 
+/// El launcher oficial guarda sus perfiles al cerrarse: si está abierto, no ve
+/// el nuestro y además lo borra.
+pub fn abierto() -> bool {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    let mut s = System::new();
+    s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    let hay = s.processes().values().any(|p| {
+        let n = p.name().to_string_lossy();
+        n.eq_ignore_ascii_case("MinecraftLauncher.exe") || n.eq_ignore_ascii_case("Minecraft.exe")
+    });
+    hay
+}
+
+/// El instalador de Forge agrega un perfil "forge" sin mods, y el launcher
+/// oficial lo elige antes que el nuestro. Esto deja los perfiles como estaban
+/// antes de instalar.
+pub struct PerfilForge(Vec<(PathBuf, Option<Value>)>);
+
+impl PerfilForge {
+    pub fn recuerda(mc: &Path) -> Self {
+        let de = |p: &PathBuf| -> Option<Value> {
+            let v: Value = serde_json::from_slice(&std::fs::read(p).ok()?).ok()?;
+            v.get("profiles")?.get("forge").cloned()
+        };
+        Self(listas(mc).into_iter().map(|p| { let f = de(&p); (p, f) }).collect())
+    }
+    pub fn restaura(self) -> Result<()> {
+        for (p, antes) in self.0 {
+            let mut v: Value = serde_json::from_slice(&std::fs::read(&p)?)?;
+            let Some(perfiles) = v.get_mut("profiles").and_then(Value::as_object_mut) else {
+                continue;
+            };
+            if perfiles.get("forge") == antes.as_ref() {
+                continue;
+            }
+            match antes {
+                Some(a) => perfiles.insert("forge".into(), a),
+                None => perfiles.shift_remove("forge"),
+            };
+            escribe_seguro(&p, &serde_json::to_vec_pretty(&v)?)?;
+        }
+        Ok(())
+    }
+}
+
 /// Agrega o actualiza solo el perfil de zazazines. `ahora` es una fecha ISO.
 pub fn pon_perfil(mc: &Path, m: &Manifiesto, a: &Ajustes, r: &Rutas, ahora: &str) -> Result<()> {
     revisa(mc)?;

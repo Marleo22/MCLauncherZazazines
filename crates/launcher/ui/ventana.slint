@@ -19,7 +19,8 @@ global C {
     out property <color> verde: #4ED68A;
 }
 
-export enum Estado { revisando, pendiente, listo, trabajando, faltan, error }
+export enum Estado { revisando, pendiente, listo, trabajando, abriendo, faltan, error }
+export enum Animo { nada, corre, come, cae, duerme }
 export struct Falta { nombre: string, pagina: string }
 export struct Noticia { titulo: string, texto: string, fecha: string }
 
@@ -141,6 +142,45 @@ component Progreso inherits Rectangle {
     }
 }
 
+// La ratita corre por el queso mientras avanza la descarga.
+component Carrera inherits Rectangle {
+    in property <Animo> animo;
+    in property <float> valor;
+    property <int> cuadro;
+    property <bool> corre: animo == Animo.corre;
+    property <int> dibujo: corre ? mod(cuadro, 4)
+        : animo == Animo.come ? (cuadro < 12 ? floor(cuadro / 2) : 6 + mod(floor(cuadro / 3), 2))
+        : mod(cuadro, 2);
+    width: 392px; height: 74px;
+    changed animo => { self.cuadro = 0; }
+    Timer {
+        interval: root.corre || root.animo == Animo.come ? 110ms : 450ms;
+        running: root.animo != Animo.nada;
+        triggered => { root.cuadro += 1; }
+    }
+    Progreso { y: 40px; valor: root.animo == Animo.come ? 1 : root.valor; }
+    if root.animo != Animo.come: Image {
+        source: @image-url("img/queso.png");
+        x: root.width - self.width - 2px; y: 20px;
+        width: 26px; height: 22px;
+        image-rendering: pixelated;
+    }
+    Image {
+        source: root.corre ? @image-url("img/ratita-corre.png")
+            : root.animo == Animo.come ? @image-url("img/ratita-come.png")
+            : root.animo == Animo.cae ? @image-url("img/ratita-cae.png")
+            : @image-url("img/ratita-duerme.png");
+        source-clip-x: root.dibujo * 40;
+        source-clip-width: 40;
+        source-clip-height: 22;
+        x: (root.animo == Animo.come ? 1 : root.valor) * (root.width - 90px);
+        y: 1px;
+        width: 80px; height: 44px;
+        image-rendering: pixelated;
+        accessible-role: none;
+    }
+}
+
 component Interruptor inherits Rectangle {
     in property <bool> si;
     in property <string> nombre;
@@ -185,10 +225,12 @@ export component Ventana inherits Window {
     in property <string> etapa;
     in property <string> cuanto;
     in property <float> avance;
+    in property <Animo> animo;
     in property <[Falta]> faltan;
     in property <[Noticia]> novedades;
     in property <int> memoria: 6;
     in property <int> memoria-tope: 10;
+    in property <int> memoria-recomendada: 6;
     in property <string> consejo;
     in property <bool> cerrar-al-jugar: true;
 
@@ -205,7 +247,7 @@ export component Ventana inherits Window {
     init => { Palette.color-scheme = ColorScheme.dark; }
 
     property <length> util: self.width - 76px;
-    property <bool> ocupado: estado == Estado.trabajando || estado == Estado.revisando;
+    property <bool> ocupado: estado == Estado.trabajando || estado == Estado.revisando || estado == Estado.abriendo;
 
     // Inicio
     if pantalla == 0: Rectangle {
@@ -227,12 +269,14 @@ export component Ventana inherits Window {
                 Text { text: "Bosses World"; x: 0; y: 0; font-family: "Silkscreen"; font-weight: 700; font-size: 58px; letter-spacing: -5px; color: C.texto; }
             }
             T { text: root.mensaje; font-size: 16px; wrap: word-wrap; accessible-role: text; }
+            if root.animo != Animo.nada: HorizontalLayout { alignment: start; Carrera { animo: root.animo; valor: root.avance; } }
             if root.estado != Estado.trabajando: HorizontalLayout {
                 alignment: start;
                 Boton {
                     grande: true;
                     activo: !root.ocupado;
                     texto: root.estado == Estado.revisando ? "Revisando" :
+                        root.estado == Estado.abriendo ? "Abriendo" :
                         root.estado == Estado.listo ? "Jugar" :
                         root.estado == Estado.faltan ? (root.faltan.length == 1 ? "Ya lo bajé" : "Ya los bajé") :
                         root.estado == Estado.error ? root.boton-error : "Actualizar y jugar";
@@ -242,10 +286,9 @@ export component Ventana inherits Window {
             if root.estado == Estado.trabajando: VerticalLayout {
                 alignment: start;
                 spacing: 10px;
-                HorizontalLayout { alignment: start; Progreso { valor: root.avance; } }
                 HorizontalLayout {
                     width: 392px;
-                    T { text: root.etapa; font-weight: 500; horizontal-stretch: 1; }
+                    T { text: root.etapa; font-weight: 500; horizontal-stretch: 1; overflow: elide; }
                     T { text: root.cuanto; font-weight: 700; }
                 }
                 HorizontalLayout { alignment: start; Boton { texto: "Pausar"; pulsado => { root.pausar(); } } }
@@ -316,7 +359,9 @@ export component Ventana inherits Window {
                 VerticalLayout {
                     padding: 18px; spacing: 12px;
                     HorizontalLayout {
+                        spacing: 12px;
                         T { text: "Memoria para el juego"; font-weight: 600; font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
+                        T { visible: root.memoria == root.memoria-recomendada; text: "Recomendado"; font-size: 14px; color: C.cian; vertical-alignment: center; }
                         T { text: root.memoria + " GB"; font-weight: 700; font-size: 24px; }
                     }
                     Rectangle {
