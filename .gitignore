@@ -2,3 +2,4 @@
 /salida
 # La clave privada firma las actualizaciones: nunca va al repositorio.
 *.privada
+__pycache__/
