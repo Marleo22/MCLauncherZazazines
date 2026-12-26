@@ -78,6 +78,9 @@ pub fn importa(r: &Rutas, de: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
+/// La 0.1.5 dejaba la marca vacía y no ponía las imágenes del menú.
+const HECHO: &str = "2";
+
 fn marca_base(r: &Rutas) -> PathBuf {
     r.base.join("modpack")
 }
@@ -86,7 +89,7 @@ fn marca_base(r: &Rutas) -> PathBuf {
 /// copiar, y se pone una sola vez: después las configuraciones son del jugador.
 pub fn falta_base<'a>(m: &'a Manifiesto, r: &Rutas, carpetas: &[PathBuf]) -> Option<&'a Remoto> {
     let b = m.base.as_ref()?;
-    if marca_base(r).exists() {
+    if fs::read_to_string(marca_base(r)).is_ok_and(|t| t == HECHO) {
         return None;
     }
     let copiado = match fs::read_to_string(marca(r)) {
@@ -103,16 +106,20 @@ const DEL_MODPACK: [&str; 6] =
 /// una copia en `config-anterior`; lo demás que ya exista no se toca.
 pub fn pon_base(zip: &Path, r: &Rutas) -> Result<()> {
     let mut z = zip::ZipArchive::new(fs::File::open(zip)?)?;
+    // Si ya se puso con la 0.1.5, solo se agrega lo que falte.
+    let repaso = marca_base(r).exists();
     let mut total = 0u64;
     for i in 0..z.len() {
         let mut f = z.by_index(i)?;
         let Some(ruta) = f.name().strip_prefix("overrides/").map(str::to_string) else { continue };
         let carpeta = ruta.split('/').next().unwrap_or("");
         let minus = ruta.to_lowercase();
+        // El menú del modpack usa imágenes sueltas en la carpeta del juego.
+        let imagen = !ruta.contains('/') && [".png", ".jpg"].iter().any(|t| minus.ends_with(t));
         let programa = [".exe", ".dll", ".bat", ".cmd", ".ps1", ".vbs", ".jar"];
         // El prefijo hace que se revise también lo que no es una carpeta de mods.
         if f.is_dir()
-            || !DEL_MODPACK.contains(&carpeta)
+            || !(imagen || DEL_MODPACK.contains(&carpeta))
             || programa.iter().any(|p| minus.ends_with(p))
             || revisa_ruta(&format!("config/{ruta}")).is_err()
         {
@@ -124,7 +131,7 @@ pub fn pon_base(zip: &Path, r: &Rutas) -> Result<()> {
         }
         let a = r.juego().join(&ruta);
         if a.exists() {
-            if carpeta != "config" {
+            if repaso || carpeta != "config" {
                 continue;
             }
             let guardada = r.base.join("config-anterior").join(&ruta);
@@ -139,7 +146,7 @@ pub fn pon_base(zip: &Path, r: &Rutas) -> Result<()> {
         std::io::copy(&mut f, &mut fs::File::create(&temporal)?)?;
         fs::rename(&temporal, &a)?;
     }
-    fs::write(marca_base(r), "")?;
+    fs::write(marca_base(r), HECHO)?;
     Ok(())
 }
 

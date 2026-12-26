@@ -434,7 +434,8 @@ fn quien_no_tiene_el_modpack_recibe_sus_configuraciones() {
         ("overrides/../fuera.txt", "fuera"),
         ("overrides/config/../../fuera.txt", "fuera"),
         ("overrides/mods/otro.jar", "mod"),
-        ("overrides/test.jpg", "basura"),
+        ("overrides/menu.jpg", "fondo"),
+        ("overrides/leeme.txt", "basura"),
         ("overrides/resourcepacks/mio.zip", "suyo"),
         ("overrides/mybossfightmusic/music/Boss.ogg", "musica"),
     ]);
@@ -447,14 +448,22 @@ fn quien_no_tiene_el_modpack_recibe_sus_configuraciones() {
     assert_eq!(fs::read_to_string(t.m.rutas.base.join("config-anterior/config/a.toml")).unwrap(), "de fabrica");
     assert_eq!(t.lee("mybossfightmusic/music/Boss.ogg").unwrap(), "musica");
     assert_eq!(t.lee("resourcepacks/mio.zip").unwrap(), "mio");
-    for no in ["config/x/malo.dll", "mods/otro.jar", "test.jpg", "../fuera.txt", "fuera.txt"] {
+    for no in ["config/x/malo.dll", "mods/otro.jar", "leeme.txt", "../fuera.txt", "fuera.txt"] {
         assert!(t.lee(no).is_none(), "{no}");
     }
+    assert_eq!(t.lee("menu.jpg").unwrap(), "fondo");
     assert!(t.m.al_dia(&m).unwrap().0);
     // Una sola vez: después las configuraciones son del jugador.
     t.pon("config/a.toml", "cambiado por el jugador");
     t.publica(vec![a]);
     t.corre(false).unwrap();
+    assert_eq!(t.lee("config/a.toml").unwrap(), "cambiado por el jugador");
+    // Quien lo puso con la 0.1.5 recibe las imágenes sin perder sus cambios.
+    fs::write(t.m.rutas.base.join("modpack"), "").unwrap();
+    fs::remove_file(t.m.rutas.juego().join("menu.jpg")).unwrap();
+    assert!(!t.m.al_dia(&m).unwrap().0);
+    t.corre(false).unwrap();
+    assert_eq!(t.lee("menu.jpg").unwrap(), "fondo");
     assert_eq!(t.lee("config/a.toml").unwrap(), "cambiado por el jugador");
 }
 
@@ -493,4 +502,5 @@ fn el_modpack_de_verdad() {
         n
     };
     assert_eq!((cuenta("config"), cuenta("mybossfightmusic"), cuenta("mybossfightmusic/music")), (893, 14, 13));
+    assert!(r.juego().join("test2.jpg").is_file() && r.juego().join("bossespng.png").is_file());
 }
