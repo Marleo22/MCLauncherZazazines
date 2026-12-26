@@ -484,13 +484,26 @@ fn quien_ya_tenia_el_modpack_conserva_lo_suyo() {
     assert!(t.m.al_dia(&m).unwrap().0);
 }
 
+#[test]
+fn la_lista_manda_sobre_el_modpack() {
+    let mut t = Mesa::nueva();
+    let menu = t.s.archivo("config/menu.txt", b"zazazines");
+    t.publica(vec![menu.clone()]);
+    t.corre(false).unwrap();
+    t.base = Some(t.s.pon("/modpack.zip", &modpack(&[("overrides/config/menu.txt", "original"), ("overrides/config/b.toml", "b")])));
+    t.publica(vec![menu]);
+    t.corre(false).unwrap();
+    assert_eq!(t.lee("config/menu.txt").unwrap(), "zazazines");
+    assert_eq!(t.lee("config/b.toml").unwrap(), "b");
+}
+
 /// Con el modpack de verdad: ZAZA_MODPACK=ruta cargo test -- --ignored
 #[test]
 #[ignore]
 fn el_modpack_de_verdad() {
     let d = tempfile::tempdir().unwrap();
     let r = Rutas::nuevas(d.path().join("zaza"));
-    zaza_nucleo::importar::pon_base(std::env::var("ZAZA_MODPACK").unwrap().as_ref(), &r).unwrap();
+    zaza_nucleo::importar::pon_base(std::env::var("ZAZA_MODPACK").unwrap().as_ref(), &r, &Mesa::nueva().publica(vec![])).unwrap();
     let cuenta = |c: &str| {
         let mut n = 0;
         let mut por = vec![r.juego().join(c)];

@@ -147,7 +147,7 @@ impl Motor {
                 .red
                 .baja(&b.url, &b.sha256, b.tamano, &self.rutas.descargas(), alto, &|n| aviso.avance(n))
                 .context("No pude bajar las configuraciones del modpack")?;
-            importar::pon_base(&zip, &self.rutas).context("No pude poner las configuraciones del modpack")?;
+            importar::pon_base(&zip, &self.rutas, m).context("No pude poner las configuraciones del modpack")?;
             let _ = fs::remove_file(&zip);
         }
         // Forge va antes del cambio: si falla, los mods siguen como estaban.

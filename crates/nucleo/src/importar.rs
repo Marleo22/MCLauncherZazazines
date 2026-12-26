@@ -104,7 +104,7 @@ const DEL_MODPACK: [&str; 6] =
 
 /// Saca del modpack lo que no son mods. Si ya había una configuración, queda
 /// una copia en `config-anterior`; lo demás que ya exista no se toca.
-pub fn pon_base(zip: &Path, r: &Rutas) -> Result<()> {
+pub fn pon_base(zip: &Path, r: &Rutas, m: &Manifiesto) -> Result<()> {
     let mut z = zip::ZipArchive::new(fs::File::open(zip)?)?;
     // Si ya se puso con la 0.1.5, solo se agrega lo que falte.
     let repaso = marca_base(r).exists();
@@ -119,6 +119,8 @@ pub fn pon_base(zip: &Path, r: &Rutas) -> Result<()> {
         let programa = [".exe", ".dll", ".bat", ".cmd", ".ps1", ".vbs", ".jar"];
         // El prefijo hace que se revise también lo que no es una carpeta de mods.
         if f.is_dir()
+            // Lo que ya manda la lista no se cambia por lo del modpack.
+            || m.archivos.iter().any(|x| x.ruta.eq_ignore_ascii_case(&ruta))
             || !(imagen || DEL_MODPACK.contains(&carpeta))
             || programa.iter().any(|p| minus.ends_with(p))
             || revisa_ruta(&format!("config/{ruta}")).is_err()

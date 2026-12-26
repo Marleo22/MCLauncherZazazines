@@ -223,6 +223,8 @@ struct Cambios {
     pon: Vec<PathBuf>,
     quita: Vec<String>,
     modpack: Option<String>,
+    /// Lo nuestro que no es un mod: dónde va y de dónde sale.
+    archivos: Vec<(String, PathBuf)>,
     novedades: Vec<Novedad>,
 }
 
@@ -236,6 +238,13 @@ impl Cambios {
                 "--pon" => c.pon.push(valor.into()),
                 "--quita" => c.quita.push(valor.to_string()),
                 "--modpack" => c.modpack = Some(valor.to_string()),
+                "--archivo" => {
+                    let (ruta, de) = valor.split_once('=').context("El archivo va así: config/x.txt=C:\\x.txt")?;
+                    if ruta.starts_with("mods/") {
+                        bail!("Para un mod usa --propio.");
+                    }
+                    c.archivos.push((ruta.into(), de.into()));
+                }
                 "--novedad" => {
                     let v: Vec<&str> = valor.splitn(3, '|').map(str::trim).collect();
                     let [fecha, titulo, texto] = v[..] else { bail!("La novedad va así: fecha|título|texto") };
@@ -244,7 +253,7 @@ impl Cambios {
                 _ => bail!("No conozco {que}"),
             }
         }
-        if c.propios.is_empty() && c.pon.is_empty() && c.quita.is_empty() && c.modpack.is_none() && c.novedades.is_empty() {
+        if c.propios.is_empty() && c.pon.is_empty() && c.quita.is_empty() && c.modpack.is_none() && c.archivos.is_empty() && c.novedades.is_empty() {
             bail!("No hay nada que cambiar.");
         }
         Ok(c)
@@ -303,6 +312,14 @@ fn cambia(lista: &Path, salida: &Path, c: Cambios) -> Result<()> {
         // Mismo nombre: reemplaza al anterior.
         m.archivos.retain(|a| !a.ruta.eq_ignore_ascii_case(&ruta));
         m.archivos.push(Archivo { ruta, sha256, tamano: fs::metadata(jar)?.len(), origen, solo_si_falta: false });
+    }
+    for (ruta, de) in c.archivos {
+        let sha256 = huella(&de)?;
+        println!("+ {ruta}");
+        m.archivos.retain(|a| !a.ruta.eq_ignore_ascii_case(&ruta));
+        let origen = Origen::Url(format!("{PROPIOS}{sha256}"));
+        m.archivos.push(Archivo { ruta, tamano: fs::metadata(&de)?.len(), origen, solo_si_falta: false, sha256: sha256.clone() });
+        propios.insert(sha256, de);
     }
     if let Some(url) = c.modpack {
         let zip = Red::default().trae(&url, 500 << 20).context("No pude bajar el modpack")?;

@@ -6,6 +6,7 @@ param(
     [string[]]$Quita = @(),
     [string[]]$Novedad = @(),
     [string]$Modpack,
+    [switch]$Menu,
     [switch]$Publicar,
     [string]$Casa = "$HOME\Zazalauncher",
     [string]$Lista
@@ -49,6 +50,18 @@ foreach ($n in $Novedad) {
 $marca = Get-Date -Format yyyyMMdd-HHmmss
 $taller = "$Casa\publicaciones\$marca"
 New-Item -ItemType Directory -Force $taller | Out-Null
+if ($Menu) {
+    $van = @{
+        'fondo.jpg'  = 'config/fancymenu/assets/zaza-fondo.jpg'
+        'logo.png'   = 'config/fancymenu/assets/zaza-logo.png'
+        'frases.txt' = 'config/fancymenu/assets/zaza-frases.txt'
+        'menu.txt'   = 'config/fancymenu/customization/tewst44.txt'
+    }
+    foreach ($n in $van.Keys) {
+        Trae { Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/$repo/main/arte/menu/$n" -OutFile "$taller\$n" }
+        $argumentos += '--archivo', "$($van[$n])=$taller\$n"
+    }
+}
 if (-not $Lista) {
     $Lista = "$taller\lista-anterior.json"
     Trae { Invoke-WebRequest -UseBasicParsing "$ultima/actualizacion.json" -OutFile $Lista }

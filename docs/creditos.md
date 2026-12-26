@@ -13,6 +13,8 @@ These mods belong to their authors. The launcher downloads them unmodified, with
 | FRB Floral Rite Bloom Curios | koizumi_momo | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/frb-floral-rite-bloom-curios) | El archivo declara MIT |
 | Portable Wardrobes | Glubaz | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/portable-wardrobes-easy-armor-swap) | El archivo declara MIT |
 
+El menú principal de zazazines parte del diseño del modpack [Bosses World](https://www.curseforge.com/minecraft/modpacks/bosses-world), de Yookerskyoruko.
+
 Si eres autor de alguno y quieres que se quite, abre un issue en este repositorio.
 
 If you are one of the authors and want your mod removed, please open an issue in this repository.
