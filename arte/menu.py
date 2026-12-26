@@ -173,7 +173,31 @@ ESPADA = """
 ..d.cc.....
 .d...c.....
 d.........."""
-TINTAS = {"a": (240, 244, 250), "b": (170, 186, 206), "c": (214, 158, 52), "d": (150, 98, 52)}
+MUNDO = """
+...wwwww...
+..w..w..w..
+.w..w.w..w.
+w...w.w...w
+wwwwwwwwwww
+w...w.w...w
+wwwwwwwwwww
+w...w.w...w
+.w..w.w..w.
+..w..w..w..
+...wwwww..."""
+PERSONA = """
+....www....
+....www....
+....www....
+...........
+wwwwwwwwwww
+...wwwww...
+....www....
+....www....
+...ww.ww...
+...w...w...
+..ww...ww.."""
+TINTAS = {"w": (244, 246, 252), "a": (240, 244, 250), "b": (170, 186, 206), "c": (214, 158, 52), "d": (150, 98, 52)}
 
 
 def boton(ancho, cara, borde, luz, labio, orillas=None, alto=20):
@@ -288,14 +312,23 @@ def botones():
         i = base.copy()
         i.alpha_composite(cuadro("ratita-come", k), (342, 10))
         b["multi-encima"].append((i, 170))
-    espada = Image.new("RGBA", (11, 11), (0, 0, 0, 0))
-    for y, fila in enumerate(ESPADA.split()):
-        for x, c in enumerate(fila):
-            if c in TINTAS:
-                espada.putpixel((x, y), (*TINTAS[c], 255))
-    espada = espada.resize((22, 22), Image.NEAREST)
+
+    def icono(dibujo):
+        i = Image.new("RGBA", (11, 11), (0, 0, 0, 0))
+        for y, fila in enumerate(dibujo.split()):
+            for x, c in enumerate(fila):
+                if c in TINTAS:
+                    i.putpixel((x, y), (*TINTAS[c], 255))
+        return i.resize((22, 22), Image.NEAREST)
+
     for n in ("largo", "largo-encima"):
-        b[n].alpha_composite(espada, (14, 7))
+        b[n].alpha_composite(icono(ESPADA), (14, 7))
+    for n, dibujo in (("idioma", MUNDO), ("accesibilidad", PERSONA)):
+        for fin, estilo in (("", gris), ("-encima", claro)):
+            b[n + fin] = i = boton(20, **estilo)
+            # Sombra de un punto, como las letras.
+            i.alpha_composite(Image.composite(Image.new("RGBA", (22, 22), (14, 15, 24, 255)), Image.new("RGBA", (22, 22)), icono(dibujo).getchannel("A")), (11, 10))
+            i.alpha_composite(icono(dibujo), (9, 8))
     return b
 
 
@@ -306,7 +339,11 @@ BOTONES = {
     "mc_titlescreen_realms_button": "corto",
     "mc_titlescreen_options_button": "corto",
     "mc_titlescreen_quit_button": "corto",
+    "mc_titlescreen_language_button": "idioma",
+    "mc_titlescreen_accessibility_button": "accesibilidad",
 }
+# Accesos de Obscure API y Supplementaries: solo configuración, y siguen en Mods.
+SOBRAN = ["376346", "604346"]
 
 
 # Host, Social, Wardrobe, Pictures, Settings, Account y sus avisos.
@@ -433,6 +470,10 @@ def diseno(zip_):
         return b.replace(vacio, vacio.replace("instances:", f"instances:zaza-{quien};") +
             f"  [loading_requirement:fancymenu_visibility_requirement_is_variable_value][requirement_mode:{modo}][req_id:zaza-{quien}] = zaza_essential:1\n")
 
+    for quien in SOBRAN:
+        a, z = bloque(quien)
+        assert t[a:z].count("  is_hidden = false\n") == 1, quien
+        t = t[:a] + t[a:z].replace("  is_hidden = false\n", "  is_hidden = true\n") + t[z:]
     a, z = bloque(CUENTA)
     molde = t[a:z]
     for quien in ESSENTIAL:

@@ -1032,7 +1032,7 @@ vanilla_button {
   nine_slice_slider_handle_border_x = 5
   nine_slice_slider_handle_border_y = 5
   automated_button_clicks = 0
-  is_hidden = false
+  is_hidden = true
 }
 
 vanilla_button {
@@ -1137,6 +1137,8 @@ vanilla_button {
   nine_slice_slider_handle = false
   element_type = vanilla_button
   instance_identifier = mc_titlescreen_language_button
+  backgroundnormal = [source:local]/config/fancymenu/assets/zaza-idioma.png
+  backgroundhovered = [source:local]/config/fancymenu/assets/zaza-idioma-encima.png
   appearance_delay = no_delay
   disappearance_delay = no_delay
   fade_in_v2 = no_fading
@@ -2254,6 +2256,8 @@ vanilla_button {
   nine_slice_slider_handle = false
   element_type = vanilla_button
   instance_identifier = mc_titlescreen_accessibility_button
+  backgroundnormal = [source:local]/config/fancymenu/assets/zaza-accesibilidad.png
+  backgroundhovered = [source:local]/config/fancymenu/assets/zaza-accesibilidad-encima.png
   appearance_delay = no_delay
   disappearance_delay = no_delay
   fade_in_v2 = no_fading
@@ -2546,7 +2550,7 @@ vanilla_button {
   nine_slice_slider_handle_border_x = 5
   nine_slice_slider_handle_border_y = 5
   automated_button_clicks = 0
-  is_hidden = false
+  is_hidden = true
 }
 
 vanilla_button {
