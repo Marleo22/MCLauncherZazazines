@@ -7,9 +7,11 @@ El diseño parte del menú de Bosses World; las frases están en menu/frases.txt
 import argparse
 import json
 import re
+import struct
 import zipfile
+import zlib
 from pathlib import Path
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 R = Path(__file__).resolve().parent.parent
 UI, SAL = R / "crates/launcher/ui", R / "arte/menu"
@@ -97,8 +99,59 @@ def boton(ancho, cara, borde, luz, labio, orillas=None, alto=20):
     return B
 
 
+def extension(i):
+    return ".apng" if isinstance(i, list) else ".png"
+
+
 def cuadro(nombre, i):
     return Image.open(UI / f"img/{nombre}.png").convert("RGBA").crop((40 * i, 0, 40 * i + 40, 22))
+
+
+def apng(cuadros, salida):
+    """Guarda (imagen, ms) con cuadros completos: así no depende de cómo mezcle el juego."""
+    w, h = cuadros[0][0].size
+    sec, partes = 0, []
+
+    def trozo(tipo, d):
+        partes.append(struct.pack(">I", len(d)) + tipo + d + struct.pack(">I", zlib.crc32(tipo + d)))
+
+    trozo(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+    trozo(b"acTL", struct.pack(">II", len(cuadros), 0))
+    for i, (im, ms) in enumerate(cuadros):
+        trozo(b"fcTL", struct.pack(">IIIIIHHBB", sec, w, h, 0, 0, ms, 1000, 0, 0))
+        sec += 1
+        b = im.tobytes()
+        d = zlib.compress(b"".join(b"\0" + b[y * w * 4:(y + 1) * w * 4] for y in range(h)), 9)
+        if i == 0:
+            trozo(b"IDAT", d)
+        else:
+            trozo(b"fdAT", struct.pack(">I", sec) + d)
+            sec += 1
+    trozo(b"IEND", b"")
+    salida.write_bytes(b"\x89PNG\r\n\x1a\n" + b"".join(partes))
+
+
+def historia(fondo_, queso):
+    """Corre por el queso, se lo come, festeja, duerme la siesta y regresa por otro."""
+    ini, fin, paso = 12, 342, 10
+    v = []
+
+    def pon(rata, x, ms, con_queso):
+        i = fondo_.copy()
+        if con_queso:
+            i.alpha_composite(queso, (fin + 24, 19))
+        i.alpha_composite(rata, (x, 10))
+        v.append((i, ms))
+
+    for k, x in enumerate(range(ini, fin, paso)):
+        pon(cuadro("ratita-corre", k % 4), x, 70, True)
+    for k, ms in ((0, 260), (1, 260), (2, 260), (3, 260), (4, 260), (5, 260), (6, 200), (7, 200), (6, 200), (7, 200)):
+        pon(cuadro("ratita-come", k), fin, ms, False)
+    for k in range(6):
+        pon(cuadro("ratita-duerme", k % 2), fin, 550, False)
+    for k, x in enumerate(range(fin, ini, -paso)):
+        pon(ImageOps.mirror(cuadro("ratita-corre", k % 4)), x, 70, x < 150)
+    return v
 
 
 def botones():
@@ -122,10 +175,14 @@ def botones():
                 d.rectangle([139 - 2 * k, y, 142 + 2 * k, y + 1], fill=CIAN if sube else ROJO)
             b[n + fin] = i
     queso = Image.open(UI / "img/queso.png").convert("RGBA")
-    # La rata va por el queso; al pasar el mouse ya llegó.
-    b["multi"].alpha_composite(cuadro("ratita-corre", 1), (12, 10))
-    b["multi"].alpha_composite(queso, (366, 19))
-    b["multi-encima"].alpha_composite(cuadro("ratita-come", 1), (336, 10))
+    # Al pasar el mouse ya llegó y come sin parar.
+    b["multi"] = historia(b["multi"], queso)
+    base = b["multi-encima"]
+    b["multi-encima"] = []
+    for k in (0, 1, 2, 3, 4, 5, 6, 7, 6, 7):
+        i = base.copy()
+        i.alpha_composite(cuadro("ratita-come", k), (342, 10))
+        b["multi-encima"].append((i, 170))
     espada = Image.new("RGBA", (11, 11), (0, 0, 0, 0))
     for y, fila in enumerate(ESPADA.split()):
         for x, c in enumerate(fila):
@@ -152,7 +209,7 @@ ESSENTIAL = ["42", "84", "105", "147", "168", "189", "2211", "2412", "2613"]
 CUENTA = "189"
 
 
-def maqueta(F, L, frase, B, encima, abierto):
+def maqueta(F, L, frase, B, encima, abierto, momento=0):
     e = 4
     M = F.convert("RGBA")
     d = ImageDraw.Draw(M)
@@ -169,7 +226,8 @@ def maqueta(F, L, frase, B, encima, abierto):
     M.alpha_composite(t, (max(0, (x + w // 2) * e - t.width // 2), y * e + 20 - t.height // 2))
     for i, (t, bx, by, bw) in enumerate([("Un jugador", 140, 115, 200), ("Multijugador", 140, 139, 200), ("Mods", 140, 163, 98), ("Realms", 242, 163, 98), ("Opciones", 140, 199, 98), ("Salir", 242, 199, 98)]):
         n = ("largo", "multi", "corto", "corto", "corto", "corto")[i] + ("-encima" if i in encima else "")
-        M.alpha_composite(B[n].resize((bw * e, 20 * e), Image.NEAREST), (bx * e, by * e))
+        imagen = B[n][momento % len(B[n])][0] if isinstance(B[n], list) else B[n]
+        M.alpha_composite(imagen.resize((bw * e, 20 * e), Image.NEAREST), (bx * e, by * e))
         fb = ImageFont.truetype(str(UI / "fuentes/Rubik-Bold.ttf"), 36)
         d.text(((bx + bw / 2) * e + 4, (by + 9.5) * e + 4), t, font=fb, fill=(20, 20, 26), anchor="mm")
         d.text(((bx + bw / 2) * e, (by + 9.5) * e), t, font=fb, fill="white", anchor="mm")
@@ -219,7 +277,8 @@ def diseno(zip_):
     for quien, b in BOTONES.items():
         linea = f"  instance_identifier = {quien}\n"
         assert t.count(linea) == 1, quien
-        t = t.replace(linea, linea + f"  backgroundnormal = [source:local]{en}zaza-{b}.png\n  backgroundhovered = [source:local]{en}zaza-{b}-encima.png\n")
+        x = ".apng" if b == "multi" else ".png"
+        t = t.replace(linea, linea + f"  backgroundnormal = [source:local]{en}zaza-{b}{x}\n  backgroundhovered = [source:local]{en}zaza-{b}-encima{x}\n")
 
     def bloque(quien):
         i = t.index(f"  instance_identifier = {quien}\n")
@@ -276,8 +335,11 @@ if __name__ == "__main__":
     L.save(SAL / "logo.png", optimize=True)
     B = botones()
     for n, i in B.items():
-        i.save(SAL / f"{n}.png", optimize=True)
-    van = {f: f"config/fancymenu/assets/zaza-{f}" for f in ["fondo.jpg", "logo.png", "frases.txt", *(f"{n}.png" for n in B)]}
+        if isinstance(i, list):
+            apng(i, SAL / f"{n}.apng")
+        else:
+            i.save(SAL / f"{n}.png", optimize=True)
+    van = {f: f"config/fancymenu/assets/zaza-{f}" for f in ["fondo.jpg", "logo.png", "frases.txt", *(f"{n}{extension(i)}" for n, i in B.items())]}
     van["menu.txt"] = "config/fancymenu/customization/tewst44.txt"
     (SAL / "archivos.json").write_text(json.dumps(van, indent=2) + "\n")
     if a.modpack:

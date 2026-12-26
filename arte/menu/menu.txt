@@ -1455,8 +1455,8 @@ vanilla_button {
   nine_slice_slider_handle = false
   element_type = vanilla_button
   instance_identifier = mc_titlescreen_multiplayer_button
-  backgroundnormal = [source:local]/config/fancymenu/assets/zaza-multi.png
-  backgroundhovered = [source:local]/config/fancymenu/assets/zaza-multi-encima.png
+  backgroundnormal = [source:local]/config/fancymenu/assets/zaza-multi.apng
+  backgroundhovered = [source:local]/config/fancymenu/assets/zaza-multi-encima.apng
   appearance_delay = no_delay
   disappearance_delay = no_delay
   fade_in_v2 = no_fading
