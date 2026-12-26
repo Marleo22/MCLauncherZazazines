@@ -35,11 +35,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar la lista' }
           Set-Content "$t\doki-9.9.9.jar" nuevo; Set-Content "$t\vetas-2.0.0.jar" servidor
           $p = "$pwd\publicar.ps1"; $titulo = "Doki de $([char]0xF1)and$([char]0xFA)"
-          powershell -ExecutionPolicy Bypass -Command "& '$p' -Casa '$t' -Lista '$t\lista.json' -Propio '$t\doki-9.9.9.jar' -Quita 'mods/doki-*.jar' -Novedad '26 dic|$titulo|Texto.'"
+          powershell -ExecutionPolicy Bypass -Command "& '$p' -Casa '$t' -Lista '$t\lista.json' -Propio '$t\doki-9.9.9.jar' -Quita 'mods/doki-*.jar' -Novedad '26 dic|$titulo|Texto.' -Modpack 'https://edge.forgecdn.net/files/9390/999/BossesWorldBeta.zip'"
           if ($LASTEXITCODE -ne 0) { throw 'publicar.ps1 falló' }
           $s = (dir "$t\publicaciones\*\salida")[0].FullName
-          if ((dir $s).Count -ne 2) { throw 'Salida incompleta' }
           $d = (Get-Content -Raw -Encoding UTF8 "$s\actualizacion.json" | ConvertFrom-Json).datos | ConvertFrom-Json
+          $propios = @($d.archivos | ? { $_.url -like "*/$env:GITHUB_REPOSITORY/releases/*" }).sha256
+          foreach ($a in $propios) { if (-not (Test-Path "$s\$a")) { throw "Falta $a en la salida" } }
+          if ($d.base.sha256 -ne 'd9f09cf54cb67660cb5ba9449368a358c379526ababe5da7a80f5f96cbfd0b27') { throw 'No puso el modpack' }
           if ($d.novedades[0].titulo -cne $titulo) { throw "Se dañaron los acentos: $($d.novedades[0].titulo)" }
           if (@($d.archivos | ? { $_.ruta -like '*doki*' }).ruta -ne 'mods/doki-9.9.9.jar') { throw 'No cambió Doki' }
           powershell -ExecutionPolicy Bypass -Command "& '$p' -Casa '$t' -Lista '$t\lista.json' -Propio '$t\vetas-2.0.0.jar'"
