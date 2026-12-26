@@ -2,6 +2,17 @@
 
 Launcher de Minecraft para zazazines. Pone los mods del servidor al día, instala Forge y Java si faltan, y abre el launcher oficial con el perfil listo.
 
+> **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+
+## About (English)
+
+Zazalauncher is a free, non-commercial launcher for a small private group of friends. It installs Forge 1.20.1 and our mods, and keeps them updated.
+
+- Today it opens the official Minecraft Launcher, which handles sign-in and starts the game.
+- Direct launch is planned and not implemented yet. Players will sign in with their own Microsoft account, and the game will only start after checking that the account owns Minecraft: Java Edition.
+- There is no offline mode and no support for accounts that do not own the game.
+- It never asks for a Microsoft password. Sign-in will happen on Microsoft's own page.
+
 ## Partes
 
 - `crates/launcher`: la ventana.
