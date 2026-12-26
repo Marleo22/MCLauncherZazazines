@@ -42,12 +42,20 @@ jobs:
           $propios = @($d.archivos | ? { $_.url -like "*/$env:GITHUB_REPOSITORY/releases/*" }).sha256
           foreach ($a in $propios) { if (-not (Test-Path "$s\$a")) { throw "Falta $a en la salida" } }
           if ($d.base.sha256 -ne 'd9f09cf54cb67660cb5ba9449368a358c379526ababe5da7a80f5f96cbfd0b27') { throw 'No puso el modpack' }
-          if (@($d.archivos | ? { $_.ruta -like 'config/fancymenu/*' }).Count -ne 4) { throw 'No puso el menú' }
+          if (@($d.archivos | ? { $_.ruta -like 'config/fancymenu/*' }).Count -ne 10) { throw 'No puso el menú' }
           if ($d.novedades[0].titulo -cne $titulo) { throw "Se dañaron los acentos: $($d.novedades[0].titulo)" }
           if (@($d.archivos | ? { $_.ruta -like '*doki*' }).ruta -ne 'mods/doki-9.9.9.jar') { throw 'No cambió Doki' }
           powershell -ExecutionPolicy Bypass -Command "& '$p' -Casa '$t' -Lista '$t\lista.json' -Propio '$t\vetas-2.0.0.jar'"
           if ($LASTEXITCODE -eq 0) { throw 'Dejó pasar un mod del servidor' }
           $global:LASTEXITCODE = 0
+      - name: Probar el menú en una PC
+        shell: powershell
+        run: |
+          mkdir "$env:APPDATA\Zazalauncher\juego" | Out-Null
+          powershell -ExecutionPolicy Bypass -File arte/menu/probar.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'probar.ps1 falló' }
+          if (@(dir "$env:APPDATA\Zazalauncher\juego\config" -Recurse -File).Count -ne 10) { throw 'Menú incompleto' }
+          Remove-Item -Recurse "$env:APPDATA\Zazalauncher"
       - name: Abrir el launcher y sacar una captura
         shell: powershell
         run: |

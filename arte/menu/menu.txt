@@ -645,6 +645,8 @@ vanilla_button {
   nine_slice_slider_handle = false
   element_type = vanilla_button
   instance_identifier = mc_titlescreen_options_button
+  backgroundnormal = [source:local]/config/fancymenu/assets/zaza-corto.png
+  backgroundhovered = [source:local]/config/fancymenu/assets/zaza-corto-encima.png
   appearance_delay = no_delay
   disappearance_delay = no_delay
   fade_in_v2 = no_fading
@@ -724,6 +726,8 @@ vanilla_button {
   nine_slice_slider_handle = false
   element_type = vanilla_button
   instance_identifier = mc_titlescreen_quit_button
+  backgroundnormal = [source:local]/config/fancymenu/assets/zaza-corto.png
+  backgroundhovered = [source:local]/config/fancymenu/assets/zaza-corto-encima.png
   appearance_delay = no_delay
   disappearance_delay = no_delay
   fade_in_v2 = no_fading
@@ -1198,6 +1202,8 @@ vanilla_button {
   nine_slice_slider_handle = false
   element_type = vanilla_button
   instance_identifier = mc_titlescreen_singleplayer_button
+  backgroundnormal = [source:local]/config/fancymenu/assets/zaza-largo.png
+  backgroundhovered = [source:local]/config/fancymenu/assets/zaza-largo-encima.png
   appearance_delay = no_delay
   disappearance_delay = no_delay
   fade_in_v2 = no_fading
@@ -1277,6 +1283,8 @@ vanilla_button {
   nine_slice_slider_handle = false
   element_type = vanilla_button
   instance_identifier = mc_titlescreen_multiplayer_button
+  backgroundnormal = [source:local]/config/fancymenu/assets/zaza-multi.png
+  backgroundhovered = [source:local]/config/fancymenu/assets/zaza-multi-encima.png
   appearance_delay = no_delay
   disappearance_delay = no_delay
   fade_in_v2 = no_fading
@@ -1751,6 +1759,8 @@ vanilla_button {
   nine_slice_slider_handle = false
   element_type = vanilla_button
   instance_identifier = mc_titlescreen_realms_button
+  backgroundnormal = [source:local]/config/fancymenu/assets/zaza-corto.png
+  backgroundhovered = [source:local]/config/fancymenu/assets/zaza-corto-encima.png
   appearance_delay = no_delay
   disappearance_delay = no_delay
   fade_in_v2 = no_fading
@@ -1830,6 +1840,8 @@ vanilla_button {
   nine_slice_slider_handle = false
   element_type = vanilla_button
   instance_identifier = forge_titlescreen_mods_button
+  backgroundnormal = [source:local]/config/fancymenu/assets/zaza-corto.png
+  backgroundhovered = [source:local]/config/fancymenu/assets/zaza-corto-encima.png
   appearance_delay = no_delay
   disappearance_delay = no_delay
   fade_in_v2 = no_fading

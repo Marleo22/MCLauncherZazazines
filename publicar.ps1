@@ -51,15 +51,12 @@ $marca = Get-Date -Format yyyyMMdd-HHmmss
 $taller = "$Casa\publicaciones\$marca"
 New-Item -ItemType Directory -Force $taller | Out-Null
 if ($Menu) {
-    $van = @{
-        'fondo.jpg'  = 'config/fancymenu/assets/zaza-fondo.jpg'
-        'logo.png'   = 'config/fancymenu/assets/zaza-logo.png'
-        'frases.txt' = 'config/fancymenu/assets/zaza-frases.txt'
-        'menu.txt'   = 'config/fancymenu/customization/tewst44.txt'
-    }
-    foreach ($n in $van.Keys) {
-        Trae { Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/$repo/main/arte/menu/$n" -OutFile "$taller\$n" }
-        $argumentos += '--archivo', "$($van[$n])=$taller\$n"
+    $de = "https://raw.githubusercontent.com/$repo/main/arte/menu"
+    $van = Trae { Invoke-RestMethod "$de/archivos.json" }
+    foreach ($p in $van.PSObject.Properties) {
+        $a = "$taller\$($p.Name)"
+        Trae { Invoke-WebRequest -UseBasicParsing "$de/$($p.Name)" -OutFile $a }
+        $argumentos += '--archivo', "$($p.Value)=$a"
     }
 }
 if (-not $Lista) {
