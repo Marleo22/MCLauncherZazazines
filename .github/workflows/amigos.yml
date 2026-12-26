@@ -1,0 +1,20 @@
+# Pasa el launcher ya probado a la Release que usan los amigos. No compila nada:
+# copia el mismo archivo. Hay que correrlo otra vez al crear otra lista de mods.
+name: Launcher para amigos
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          set -euo pipefail
+          lista=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          gh release download launcher-prueba --pattern Zazalauncher.exe
+          gh release upload "$lista" Zazalauncher.exe --clobber
