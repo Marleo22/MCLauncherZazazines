@@ -8,5 +8,9 @@
   "largo-encima.png": "config/fancymenu/assets/zaza-largo-encima.png",
   "corto.png": "config/fancymenu/assets/zaza-corto.png",
   "corto-encima.png": "config/fancymenu/assets/zaza-corto-encima.png",
+  "abre.png": "config/fancymenu/assets/zaza-abre.png",
+  "abre-encima.png": "config/fancymenu/assets/zaza-abre-encima.png",
+  "cierra.png": "config/fancymenu/assets/zaza-cierra.png",
+  "cierra-encima.png": "config/fancymenu/assets/zaza-cierra-encima.png",
   "menu.txt": "config/fancymenu/customization/tewst44.txt"
 }

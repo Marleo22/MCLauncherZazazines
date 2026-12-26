@@ -77,9 +77,9 @@ d.........."""
 TINTAS = {"a": (240, 244, 250), "b": (170, 186, 206), "c": (214, 158, 52), "d": (150, 98, 52)}
 
 
-def boton(ancho, cara, borde, luz, labio, orillas=None):
+def boton(ancho, cara, borde, luz, labio, orillas=None, alto=20):
     """Dos cuadritos por punto de Minecraft, con las esquinas cortadas."""
-    w, h = ancho * 2, 40
+    w, h = ancho * 2, alto * 2
     B = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(B)
 
@@ -112,6 +112,15 @@ def botones():
         "largo": boton(200, **gris), "largo-encima": boton(200, **claro),
         "corto": boton(98, **gris), "corto-encima": boton(98, **claro),
     }
+    # El que guarda los de Essential: flecha arriba para abrir, abajo para cerrar.
+    for n, sube in (("abre", True), ("cierra", False)):
+        for fin, estilo in (("", gris), ("-encima", claro)):
+            i = boton(80, **estilo, alto=16)
+            d = ImageDraw.Draw(i)
+            for k in range(4):
+                y = 10 + 2 * (k if sube else 3 - k)
+                d.rectangle([139 - 2 * k, y, 142 + 2 * k, y + 1], fill=CIAN if sube else ROJO)
+            b[n + fin] = i
     queso = Image.open(UI / "img/queso.png").convert("RGBA")
     # La rata va por el queso; al pasar el mouse ya llegó.
     b["multi"].alpha_composite(cuadro("ratita-corre", 1), (12, 10))
@@ -138,7 +147,12 @@ BOTONES = {
 }
 
 
-def maqueta(F, L, frase, B, encima):
+# Host, Social, Wardrobe, Pictures, Settings, Account y sus avisos.
+ESSENTIAL = ["42", "84", "105", "147", "168", "189", "2211", "2412", "2613"]
+CUENTA = "189"
+
+
+def maqueta(F, L, frase, B, encima, abierto):
     e = 4
     M = F.convert("RGBA")
     d = ImageDraw.Draw(M)
@@ -159,12 +173,17 @@ def maqueta(F, L, frase, B, encima):
         fb = ImageFont.truetype(str(UI / "fuentes/Rubik-Bold.ttf"), 36)
         d.text(((bx + bw / 2) * e + 4, (by + 9.5) * e + 4), t, font=fb, fill=(20, 20, 26), anchor="mm")
         d.text(((bx + bw / 2) * e, (by + 9.5) * e), t, font=fb, fill="white", anchor="mm")
-    for i, t in enumerate(["Host", "Social", "Wardrobe", "Pictures", "Settings", "Account"]):
+    for i, t in enumerate(["Host", "Social", "Wardrobe", "Pictures", "Settings", "Account"] if abierto else []):
         by = 97 + 24 * i
         capa = Image.new("RGBA", M.size, (0, 0, 0, 0))
         ImageDraw.Draw(capa).rectangle([392 * e, by * e, 472 * e, (by + 20) * e], fill=(40, 40, 44, 235), outline=(0, 0, 0, 255), width=4)
         M.alpha_composite(capa)
         ImageDraw.Draw(M).text((398 * e, (by + 10) * e), t, font=f, fill="white", anchor="lm")
+    n = "cierra" if abierto else "abre"
+    M.alpha_composite(B[n].resize((80 * e, 16 * e), Image.NEAREST), (392 * e, 240 * e))
+    fb = ImageFont.truetype(str(UI / "fuentes/Rubik-Bold.ttf"), 34)
+    d.text((429 * e + 4, 247.5 * e + 4), "Essential", font=fb, fill=(20, 20, 26), anchor="mm")
+    d.text((429 * e, 247.5 * e), "Essential", font=fb, fill="white", anchor="mm")
     return M.convert("RGB")
 
 
@@ -201,7 +220,47 @@ def diseno(zip_):
         linea = f"  instance_identifier = {quien}\n"
         assert t.count(linea) == 1, quien
         t = t.replace(linea, linea + f"  backgroundnormal = [source:local]{en}zaza-{b}.png\n  backgroundhovered = [source:local]{en}zaza-{b}-encima.png\n")
-    return t
+
+    def bloque(quien):
+        i = t.index(f"  instance_identifier = {quien}\n")
+        a = t.rindex("vanilla_button {\n", 0, i)
+        return a, t.index("\n}\n", i) + 3
+
+    def condiciona(b, quien, modo):
+        """El elemento solo se ve si zaza_essential vale 1, o si no."""
+        c = re.search(r"element_loading_requirement_container_identifier = (\S+)", b)[1]
+        vacio = f"  [loading_requirement_container_meta:{c}] = [groups:][instances:]\n"
+        assert b.count(vacio) == 1, quien
+        return b.replace(vacio, vacio.replace("instances:", f"instances:zaza-{quien};") +
+            f"  [loading_requirement:fancymenu_visibility_requirement_is_variable_value][requirement_mode:{modo}][req_id:zaza-{quien}] = zaza_essential:1\n")
+
+    a, z = bloque(CUENTA)
+    molde = t[a:z]
+    for quien in ESSENTIAL:
+        a, z = bloque(quien)
+        t = t[:a] + condiciona(t[a:z], quien, "if") + t[z:]
+    nuevos = ""
+    for n, valor, modo in (("abre", 1, "if_not"), ("cierra", 0, "if")):
+        # Mismas propiedades que un botón normal, con ids propios.
+        b = molde.replace("vanilla_button {", "element {").replace("  is_hidden = false\n", "")
+        for k, viejo in enumerate(sorted(set(re.findall(r"[0-9a-f]{8}-[0-9a-f-]{27}-\d+", b)))):
+            b = b.replace(viejo, f"zaza-{n}-{k}")
+        b, veces = re.subn(r"(\[type:generic\] = )\[executables:\]\n", lambda x: f"{x[1]}[executables:zaza-{n}-toca;]\n"
+            f"  [executable_action_instance:zaza-{n}-toca][action_type:set_variable] = zaza_essential:{valor}\n", b)
+        assert veces == 1
+        for k, v in dict(element_type="custom_button", instance_identifier=f"zaza-{n}-essential", anchor_point="element",
+                         x=0, y=23, width=80, height=16).items():
+            b, veces = re.subn(rf"(?m)^  {k} = .*$", f"  {k} = {v}", b)
+            assert veces == 1, k
+        b = b.replace("  anchor_point = element\n", f"""  anchor_point = element
+  anchor_point_element = {CUENTA}
+  label = Essential
+  backgroundnormal = [source:local]{en}zaza-{n}.png
+  backgroundhovered = [source:local]{en}zaza-{n}-encima.png
+""")
+        nuevos += condiciona(b, n, modo) + "\n"
+    i = t.index("vanilla_button {\n")
+    return t[:i] + nuevos + t[i:]
 
 
 if __name__ == "__main__":
@@ -210,6 +269,7 @@ if __name__ == "__main__":
     p.add_argument("--maqueta")
     p.add_argument("--frase", default=(SAL / "frases.txt").read_text(encoding="utf-8").splitlines()[0])
     p.add_argument("--encima", type=int, nargs="*", default=[])
+    p.add_argument("--abierto", action="store_true")
     a = p.parse_args()
     F, L = fondo(), logo()
     F.save(SAL / "fondo.jpg", quality=90)
@@ -223,4 +283,4 @@ if __name__ == "__main__":
     if a.modpack:
         (SAL / "menu.txt").write_text(diseno(a.modpack), encoding="utf-8", newline="\n")
     if a.maqueta:
-        maqueta(F, L, a.frase, B, a.encima).save(a.maqueta)
+        maqueta(F, L, a.frase, B, a.encima, a.abierto).save(a.maqueta)
