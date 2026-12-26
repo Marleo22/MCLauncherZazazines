@@ -30,6 +30,7 @@ Si muestra solo lo esperado, se repite con `-Publicar` al final, dentro de las c
 | `-Quita` | Saca un mod de la lista. Al actualizar uno, hay que quitar el anterior si el nombre cambia. |
 | `-Modpack` | Enlace directo al `.zip` oficial del modpack. De ahí salen las configuraciones y la música para quien no lo tiene. Solo se cambia cuando el autor saca otra versión y el dueño lo pide. |
 | `-Menu` | Pone el menú principal de zazazines con lo que haya en `arte/menu`. Se repite cuando cambian las frases o las imágenes. |
+| `-Launcher` | Manda a todos el launcher de prueba que haya en `launcher-prueba`. Los launchers desde 0.2.0 se cambian solos al abrirse; los anteriores se bajan a mano una vez. Solo cuando el dueño dice que ya lo probó. |
 | `-Novedad` | `fecha\|título\|texto`. Sale en el inicio del launcher. Se guardan las 3 más nuevas. |
 
 Para varios a la vez: `-Pon 'a.jar','b.jar'`.

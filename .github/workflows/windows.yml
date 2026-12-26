@@ -28,14 +28,14 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $t = "$env:RUNNER_TEMP\casa prueba"; mkdir $t | Out-Null
           copy target/release/zaza-publicar.exe $t
-          pushd $t; .\zaza-publicar.exe clave | Out-Null; popd
+          pushd $t; .\zaza-publicar.exe clave | Select -Last 1 | Set-Content publica.txt -Encoding Ascii; popd
           Invoke-WebRequest -UseBasicParsing "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/actualizacion.json" -OutFile "$t\real.json"
           $env:ZAZA_REAL = "$t\real.json"; $env:ZAZA_CASA = $t
           cargo test --locked --release -p zaza-publicar -- --ignored vuelve_a_firmar
           if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar la lista' }
           Set-Content "$t\doki-9.9.9.jar" nuevo; Set-Content "$t\vetas-2.0.0.jar" servidor
           $p = "$pwd\publicar.ps1"; $titulo = "Doki de $([char]0xF1)and$([char]0xFA)"
-          powershell -ExecutionPolicy Bypass -Command "& '$p' -Casa '$t' -Lista '$t\lista.json' -Propio '$t\doki-9.9.9.jar' -Quita 'mods/doki-*.jar' -Novedad '26 dic|$titulo|Texto.' -Modpack 'https://edge.forgecdn.net/files/9390/999/BossesWorldBeta.zip' -Menu"
+          powershell -ExecutionPolicy Bypass -Command "& '$p' -Casa '$t' -Lista '$t\lista.json' -Propio '$t\doki-9.9.9.jar' -Quita 'mods/doki-*.jar' -Novedad '26 dic|$titulo|Texto.' -Modpack 'https://edge.forgecdn.net/files/9390/999/BossesWorldBeta.zip' -Menu -Launcher"
           if ($LASTEXITCODE -ne 0) { throw 'publicar.ps1 falló' }
           $s = (dir "$t\publicaciones\*\salida")[0].FullName
           $d = (Get-Content -Raw -Encoding UTF8 "$s\actualizacion.json" | ConvertFrom-Json).datos | ConvertFrom-Json
@@ -43,6 +43,7 @@ jobs:
           foreach ($a in $propios) { if (-not (Test-Path "$s\$a")) { throw "Falta $a en la salida" } }
           if ($d.base.sha256 -ne 'd9f09cf54cb67660cb5ba9449368a358c379526ababe5da7a80f5f96cbfd0b27') { throw 'No puso el modpack' }
           if (@($d.archivos | ? { $_.ruta -like 'config/fancymenu/*' }).Count -ne @((Get-Content -Raw arte/menu/archivos.json | ConvertFrom-Json).PSObject.Properties).Count) { throw 'No puso el menú' }
+          if ($d.launcher.version -notmatch '^\d+\.\d+\.\d+$' -or -not (Test-Path "$s\$($d.launcher.sha256)")) { throw 'No puso el launcher' }
           if ($d.novedades[0].titulo -cne $titulo) { throw "Se dañaron los acentos: $($d.novedades[0].titulo)" }
           if (@($d.archivos | ? { $_.ruta -like '*doki*' }).ruta -ne 'mods/doki-9.9.9.jar') { throw 'No cambió Doki' }
           powershell -ExecutionPolicy Bypass -Command "& '$p' -Casa '$t' -Lista '$t\lista.json' -Propio '$t\vetas-2.0.0.jar'"
@@ -56,6 +57,38 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'probar.ps1 falló' }
           if (@(dir "$env:APPDATA\Zazalauncher\juego\config" -Recurse -File).Count -ne @((Get-Content -Raw arte/menu/archivos.json | ConvertFrom-Json).PSObject.Properties).Count) { throw 'Menú incompleto' }
           Remove-Item -Recurse "$env:APPDATA\Zazalauncher"
+      # Uno de desarrollo, que acepta otra lista, se cambia por el de verdad.
+      - name: Probar que el launcher se cambia solo
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $t = "$env:RUNNER_TEMP\casa prueba"; $w = "$env:RUNNER_TEMP\sitio"; $pc = "$env:RUNNER_TEMP\Mis descargas"
+          mkdir $w, $pc | Out-Null
+          cargo build --locked -p zazalauncher
+          if ($LASTEXITCODE -ne 0) { throw 'No compiló' }
+          copy target/release/zazalauncher.exe "$w\nuevo.exe"
+          copy target/debug/zazalauncher.exe "$pc\Zazalauncher (1).exe"
+          $env:ZAZA_REAL = "$t\real.json"; $env:ZAZA_CASA = $t; $env:ZAZA_LAUNCHER = "$w\nuevo.exe"
+          cargo test --locked --release -p zaza-publicar -- --ignored vuelve_a_firmar
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar la lista' }
+          copy "$t\lista.json" "$w\actualizacion.json"
+          @{ url = 'http://127.0.0.1:8123/actualizacion.json'; clave_publica = (Get-Content "$t\publica.txt") } | ConvertTo-Json | Set-Content "$t\config.json" -Encoding Ascii
+          $sitio = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', $w -PassThru
+          Start-Sleep 2
+          $env:ZAZA_CONFIG = "$t\config.json"
+          $viejo = Start-Process "$pc\Zazalauncher (1).exe" -PassThru
+          $quiero = (Get-FileHash "$w\nuevo.exe").Hash
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep 1
+            $abierto = Get-Process | ? { $_.Path -eq "$pc\Zazalauncher (1).exe" -and $_.Id -ne $viejo.Id }
+            if ($viejo.HasExited -and $abierto -and @(dir $pc).Count -eq 1) { break }
+          }
+          Stop-Process $sitio
+          dir $pc
+          if ((Get-FileHash "$pc\Zazalauncher (1).exe").Hash -ne $quiero) { throw 'No se cambió' }
+          if (-not $viejo.HasExited -or -not $abierto) { throw 'No se volvió a abrir' }
+          if (@(dir $pc).Count -ne 1) { throw 'Quedó el anterior' }
+          Stop-Process $abierto
       - name: Abrir el launcher y sacar una captura
         shell: powershell
         run: |

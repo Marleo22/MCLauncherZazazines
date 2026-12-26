@@ -127,7 +127,7 @@ impl Mesa {
             formato: 1, numero: self.numero, version: format!("v{}", self.numero),
             minecraft: "1.20.1".into(), forge: "47.4.10".into(),
             instalador: self.s.pon("/forge.jar", b"instalador"), java: self.s.pon("/java.zip", b"zip"),
-            base: self.base.clone(), novedades: vec![], archivos,
+            base: self.base.clone(), launcher: None, novedades: vec![], archivos,
         };
         let datos = serde_json::to_string(&m).unwrap();
         let firma = firma::firma(&self.privada, datos.as_bytes()).unwrap();

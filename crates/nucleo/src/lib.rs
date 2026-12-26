@@ -8,6 +8,7 @@ pub mod importar;
 pub mod instalar;
 pub mod manifiesto;
 pub mod oficial;
+pub mod propio;
 pub mod sincroniza;
 
 use std::path::{Path, PathBuf};

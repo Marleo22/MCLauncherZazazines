@@ -11,7 +11,7 @@ use zaza_nucleo::{
     descarga::Red,
     instalar::{Aviso, Etapa, Fin, Motor},
     manifiesto::{Archivo, Manifiesto, Origen},
-    oficial, sincroniza, Rutas,
+    oficial, propio, sincroniza, Rutas,
 };
 
 mod escena;
@@ -45,6 +45,9 @@ struct Todo {
     /// Cambia para que el vigilante anterior termine.
     vigia: AtomicUsize,
 }
+
+/// Con esto se abre el launcher nuevo después de cambiarse.
+const CAMBIADO: &str = "--cambiado";
 
 fn main() -> Result<()> {
     let ventana = Ventana::new()?;
@@ -95,8 +98,18 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
     let rutas = Rutas::del_usuario()?;
     std::fs::create_dir_all(&rutas.base)?;
     let candado = std::fs::File::create(rutas.base.join("abierto"))?;
-    if candado.try_lock().is_err() {
-        anyhow::bail!("El launcher ya está abierto en otra ventana.");
+    // Al cambiarse, el anterior tarda un momento en cerrarse.
+    let cambiado = std::env::args().any(|a| a == CAMBIADO);
+    let mut intentos = if cambiado { 100 } else { 1 };
+    while candado.try_lock().is_err() {
+        intentos -= 1;
+        if intentos == 0 {
+            anyhow::bail!("El launcher ya está abierto en otra ventana.");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        std::thread::spawn(move || propio::limpia(&exe));
     }
     let c = configuracion()?;
     let ajustes = Ajustes::lee(&rutas);
@@ -276,6 +289,15 @@ fn revisa(t: &Arc<Todo>) {
     }
     trabaja(t, |t| {
         let (m, en_linea) = t.motor.consulta()?;
+        let mut aparte = String::new();
+        if en_linea {
+            match renueva(t, &m) {
+                Ok(true) => return Ok(()),
+                Ok(false) => {}
+                // Con el launcher de antes se puede jugar igual.
+                Err(e) => aparte = format!(" No pude actualizar el launcher: {e:#}"),
+            }
+        }
         let (listo, bytes) = t.motor.al_dia(&m)?;
         let nuevo = sincroniza::Estado::lee(&t.motor.rutas).version.is_empty();
         let mensaje = match (listo, en_linea) {
@@ -285,6 +307,7 @@ fn revisa(t: &Arc<Todo>) {
             (false, _) if bytes == 0 => "Hay un cambio pequeño por aplicar.".into(),
             _ => format!("Hay una actualización de {}. Solo se baja lo que cambió.", megas(bytes)),
         };
+        let mensaje = mensaje + &aparte;
         let version = format!("{}, Minecraft {} con Forge", m.version, m.minecraft);
         let nov: Vec<Noticia> = m
             .novedades
@@ -310,6 +333,35 @@ fn revisa(t: &Arc<Todo>) {
         });
         Ok(())
     });
+}
+
+/// Si hay launcher nuevo, lo pone en lugar de este, lo abre y cierra este.
+fn renueva(t: &Arc<Todo>, m: &Manifiesto) -> Result<bool> {
+    // Una vez por arranque: pase lo que pase, nunca se queda dando vueltas.
+    if std::env::args().any(|a| a == CAMBIADO) {
+        return Ok(false);
+    }
+    let exe = std::env::current_exe()?;
+    let Some(p) = propio::nuevo(m, env!("CARGO_PKG_VERSION"), &exe) else { return Ok(false) };
+    pinta(t, |v| {
+        v.set_mensaje("Poniendo el launcher nuevo. Se vuelve a abrir solo.".into());
+        v.set_avance(0.0);
+        v.set_animo(Animo::Corre);
+    });
+    let (hecho, total) = (AtomicI64::new(0), p.remoto.tamano.max(1) as f32);
+    let r = propio::cambia(p, &exe, &t.motor.rutas, &t.motor.red, &|n| {
+        let f = (hecho.fetch_add(n, Relaxed) + n) as f32 / total;
+        pinta(t, move |v| v.set_avance(f.clamp(0.0, 1.0)));
+    })
+    .and_then(|()| Ok(std::process::Command::new(&exe).arg(CAMBIADO).spawn()?));
+    if let Err(e) = r {
+        pinta(t, |v| v.set_animo(Animo::Nada));
+        return Err(e);
+    }
+    let _ = slint::invoke_from_event_loop(|| {
+        let _ = slint::quit_event_loop();
+    });
+    Ok(true)
 }
 
 struct Pantalla {

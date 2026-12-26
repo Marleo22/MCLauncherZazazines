@@ -4,6 +4,7 @@
 //!   zaza-publicar arma <paquete.json> <carpeta del juego> <salida>
 //!   zaza-publicar cambia <lista actual> <salida> [--propio jar] [--pon jar]
 //!                        [--quita mods/doki-*.jar] [--modpack url]
+//!                        [--launcher 0.1.9=Zazalauncher.exe]
 //!                        [--novedad "26 dic|Título|Texto"]
 //!
 //! `cambia` parte de la lista ya publicada: no necesita el modpack completo.
@@ -19,7 +20,7 @@ use zaza_nucleo::{
     descarga::{hex, huella, Red},
     firma,
     instalar::Sobre,
-    manifiesto::{Archivo, Manifiesto, Novedad, Origen, Remoto, FORMATO},
+    manifiesto::{numeros, Archivo, Manifiesto, Novedad, Origen, Propio, Remoto, FORMATO},
 };
 
 const CLAVE: &str = "zaza.privada";
@@ -199,6 +200,7 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
         instalador: p.instalador,
         java: p.java,
         base: p.base,
+        launcher: None,
         novedades: p.novedades,
         archivos,
     };
@@ -223,6 +225,8 @@ struct Cambios {
     pon: Vec<PathBuf>,
     quita: Vec<String>,
     modpack: Option<String>,
+    /// Versión y .exe.
+    launcher: Option<(String, PathBuf)>,
     /// Lo nuestro que no es un mod: dónde va y de dónde sale.
     archivos: Vec<(String, PathBuf)>,
     novedades: Vec<Novedad>,
@@ -238,6 +242,10 @@ impl Cambios {
                 "--pon" => c.pon.push(valor.into()),
                 "--quita" => c.quita.push(valor.to_string()),
                 "--modpack" => c.modpack = Some(valor.to_string()),
+                "--launcher" => {
+                    let (v, exe) = valor.split_once('=').context("El launcher va así: 0.1.9=C:\\Zazalauncher.exe")?;
+                    c.launcher = Some((v.into(), exe.into()));
+                }
                 "--archivo" => {
                     let (ruta, de) = valor.split_once('=').context("El archivo va así: config/x.txt=C:\\x.txt")?;
                     if ruta.starts_with("mods/") {
@@ -253,7 +261,7 @@ impl Cambios {
                 _ => bail!("No conozco {que}"),
             }
         }
-        if c.propios.is_empty() && c.pon.is_empty() && c.quita.is_empty() && c.modpack.is_none() && c.archivos.is_empty() && c.novedades.is_empty() {
+        if c.propios.is_empty() && c.pon.is_empty() && c.quita.is_empty() && c.modpack.is_none() && c.launcher.is_none() && c.archivos.is_empty() && c.novedades.is_empty() {
             bail!("No hay nada que cambiar.");
         }
         Ok(c)
@@ -329,6 +337,18 @@ fn cambia(lista: &Path, salida: &Path, c: Cambios) -> Result<()> {
         println!("+ configuraciones y música de {url}");
         m.base = Some(Remoto { sha256: hex(&Sha256::digest(&zip)), tamano: zip.len() as u64, url });
     }
+    if let Some((version, exe)) = c.launcher {
+        let (sha256, tamano) = (huella(&exe)?, fs::metadata(&exe)?.len());
+        // Los launchers solo se cambian por una versión mayor.
+        if let Some(l) = &m.launcher {
+            if l.remoto.sha256 != sha256 && numeros(&version) <= numeros(&l.version) {
+                bail!("El launcher publicado ya es {}. El nuevo necesita una versión mayor que {version}.", l.version);
+            }
+        }
+        println!("+ Zazalauncher {version}");
+        m.launcher = Some(Propio { version, remoto: Remoto { url: format!("{PROPIOS}{sha256}"), sha256: sha256.clone(), tamano } });
+        propios.insert(sha256, exe);
+    }
     m.archivos.sort_by(|a, b| a.ruta.cmp(&b.ruta));
     if !c.novedades.is_empty() {
         let viejas = std::mem::take(&mut m.novedades);
@@ -343,18 +363,19 @@ fn cambia(lista: &Path, salida: &Path, c: Cambios) -> Result<()> {
     fs::create_dir_all(salida)?;
     // Los propios viven en la última Release: los que siguen se vuelven a subir.
     let red = Red::default();
-    for a in &m.archivos {
-        let Origen::Url(u) = &a.origen else { continue };
-        if !u.starts_with(PROPIOS) {
-            continue;
-        }
-        let destino = salida.join(&a.sha256);
-        match propios.get(&a.sha256) {
+    let mods = m.archivos.iter().filter_map(|a| match &a.origen {
+        Origen::Url(u) => Some((a.ruta.as_str(), u, &a.sha256, a.tamano)),
+        Origen::Pagina(_) => None,
+    });
+    let launcher = m.launcher.iter().map(|l| ("El launcher", &l.remoto.url, &l.remoto.sha256, l.remoto.tamano));
+    for (nombre, u, sha256, tamano) in mods.chain(launcher).filter(|x| x.1.starts_with(PROPIOS)) {
+        let destino = salida.join(sha256);
+        match propios.get(sha256) {
             Some(jar) => fs::write(&destino, fs::read(jar)?)?,
-            None => fs::write(&destino, red.trae(u, a.tamano + 1)?)?,
+            None => fs::write(&destino, red.trae(u, tamano + 1)?)?,
         }
-        if huella(&destino)? != a.sha256 {
-            bail!("{} llegó dañado.", a.ruta);
+        if huella(&destino)? != *sha256 {
+            bail!("{nombre} llegó dañado.");
         }
     }
     let datos = serde_json::to_string(&m)?;
@@ -534,8 +555,19 @@ mod pruebas {
         use super::*;
         let casa = PathBuf::from(std::env::var("ZAZA_CASA").unwrap());
         let s: Sobre = serde_json::from_slice(&fs::read(std::env::var("ZAZA_REAL").unwrap()).unwrap()).unwrap();
-        let firma = firma::firma(&fs::read_to_string(casa.join(CLAVE)).unwrap(), s.datos.as_bytes()).unwrap();
-        fs::write(casa.join("lista.json"), serde_json::to_vec(&Sobre { datos: s.datos, firma }).unwrap()).unwrap();
+        let mut datos = s.datos;
+        // Para probar que el launcher se cambia solo, con un servidor local.
+        if let Ok(exe) = std::env::var("ZAZA_LAUNCHER") {
+            let mut m = Manifiesto::lee(datos.as_bytes()).unwrap();
+            let exe = Path::new(&exe);
+            m.launcher = Some(Propio {
+                version: "99.0.0".into(),
+                remoto: Remoto { url: "http://127.0.0.1:8123/nuevo.exe".into(), sha256: huella(exe).unwrap(), tamano: fs::metadata(exe).unwrap().len() },
+            });
+            datos = serde_json::to_string(&m).unwrap();
+        }
+        let firma = firma::firma(&fs::read_to_string(casa.join(CLAVE)).unwrap(), datos.as_bytes()).unwrap();
+        fs::write(casa.join("lista.json"), serde_json::to_vec(&Sobre { datos, firma }).unwrap()).unwrap();
     }
 
     #[test]

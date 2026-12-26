@@ -7,6 +7,7 @@ param(
     [string[]]$Novedad = @(),
     [string]$Modpack,
     [switch]$Menu,
+    [switch]$Launcher,
     [switch]$Publicar,
     [string]$Casa = "$HOME\Zazalauncher",
     [string]$Lista
@@ -59,6 +60,14 @@ if ($Menu) {
         $argumentos += '--archivo', "$($p.Value)=$a"
     }
 }
+if ($Launcher) {
+    $exe = "$taller\Zazalauncher.exe"
+    Trae { Invoke-WebRequest -UseBasicParsing "https://github.com/$repo/releases/download/launcher-prueba/Zazalauncher.exe" -OutFile $exe }
+    # La versión sale del mismo archivo: así nunca se anuncia una que no es.
+    $v = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+    if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "El launcher no dice bien su versión: $v" }
+    $argumentos += '--launcher', "$v=$exe"
+}
 if (-not $Lista) {
     $Lista = "$taller\lista-anterior.json"
     Trae { Invoke-WebRequest -UseBasicParsing "$ultima/actualizacion.json" -OutFile $Lista }
@@ -75,7 +84,8 @@ if (-not $Publicar) {
 }
 
 # El launcher viaja en cada Release, para que el enlace de los amigos no cambie.
-Trae { Invoke-WebRequest -UseBasicParsing "$ultima/Zazalauncher.exe" -OutFile "$salida\Zazalauncher.exe" }
+if ($Launcher) { Copy-Item -LiteralPath $exe "$salida\Zazalauncher.exe" }
+else { Trae { Invoke-WebRequest -UseBasicParsing "$ultima/Zazalauncher.exe" -OutFile "$salida\Zazalauncher.exe" } }
 $archivos = (Get-ChildItem -LiteralPath $salida).FullName
 # gh la crea como borrador, sube todo y hasta el final la publica.
 gh release create "mods-$marca" @archivos --repo $repo --target main --latest --title "Mods $marca" --notes "Lista de mods actualizada. Créditos: https://github.com/$repo/blob/main/docs/creditos.md"

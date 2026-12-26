@@ -22,6 +22,9 @@ pub struct Manifiesto {
     /// no lo tiene instalado. Los launchers viejos lo ignoran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<Remoto>,
+    /// El propio launcher, para que se actualice solo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launcher: Option<Propio>,
     #[serde(default)]
     pub novedades: Vec<Novedad>,
     pub archivos: Vec<Archivo>,
@@ -32,6 +35,20 @@ pub struct Remoto {
     pub url: String,
     pub sha256: String,
     pub tamano: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Propio {
+    /// Como `0.1.9`.
+    pub version: String,
+    #[serde(flatten)]
+    pub remoto: Remoto,
+}
+
+/// `0.1.10` es mayor que `0.1.9`.
+pub fn numeros(v: &str) -> Option<[u32; 3]> {
+    let n: Vec<u32> = v.split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?;
+    n.try_into().ok()
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -87,9 +104,12 @@ impl Manifiesto {
                 bail!("Versión no válida: {v}");
             }
         }
-        for r in [&self.instalador, &self.java].into_iter().chain(&self.base) {
+        for r in [&self.instalador, &self.java].into_iter().chain(&self.base).chain(self.launcher.as_ref().map(|l| &l.remoto)) {
             revisa_url(&r.url)?;
             revisa_sha(&r.sha256)?;
+        }
+        if let Some(l) = self.launcher.as_ref().filter(|l| numeros(&l.version).is_none()) {
+            bail!("Versión del launcher no válida: {}", l.version);
         }
         let mut vistos = HashSet::new();
         for a in &self.archivos {
