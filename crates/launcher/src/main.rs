@@ -297,11 +297,16 @@ fn revisa(t: &Arc<Todo>) {
             })
             .collect();
         *t.lista.lock().unwrap() = Some(m);
+        // Abrieron el launcher otra vez con el juego puesto.
+        let jugando = listo && oficial::Procesos::default().mira(&t.motor.rutas.juego()).juego;
+        if jugando {
+            acompana(t);
+        }
         pinta(t, move |v| {
             v.set_mensaje(mensaje.into());
             v.set_version(version.into());
             v.set_novedades(ModelRc::new(VecModel::from(nov)));
-            v.set_estado(if listo { Estado::Listo } else { Estado::Pendiente });
+            v.set_estado(if jugando { Estado::Jugando } else if listo { Estado::Listo } else { Estado::Pendiente });
         });
         Ok(())
     });
@@ -478,9 +483,40 @@ fn vigila(t: &Arc<Todo>, todos: Vec<Archivo>) {
 }
 
 fn juega(t: &Arc<Todo>) {
+    if let Some(v) = t.ventana.upgrade() {
+        v.set_estado(Estado::Abriendo);
+        v.set_mensaje("Abriendo Minecraft".into());
+    }
     trabaja(t, |t| {
         abre_el_juego(t);
         Ok(())
+    });
+}
+
+/// El botón dice "Jugando" hasta que se cierra Minecraft.
+fn acompana(t: &Arc<Todo>) {
+    let t = t.clone();
+    std::thread::spawn(move || {
+        let (mut p, carpeta) = (oficial::Procesos::default(), t.motor.rutas.juego());
+        let (empezo, mut jugo, mut nada) = (Instant::now(), false, 0);
+        loop {
+            let a = p.mira(&carpeta);
+            if a.juego && !jugo {
+                jugo = true;
+                pinta(&t, |v| v.set_mensaje("Minecraft está abierto. ¡Suerte con los jefes!".into()));
+            }
+            // El launcher oficial tarda en aparecer y se cierra al abrir el juego.
+            let sigue = a.juego || (!jugo && (a.launcher || empezo.elapsed().as_secs() < 60));
+            nada = if sigue { 0 } else { nada + 1 };
+            if nada == 3 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(4));
+        }
+        pinta(&t, |v| {
+            v.set_mensaje("Todo al día. ¡A jugar!".into());
+            v.set_estado(Estado::Listo);
+        });
     });
 }
 
@@ -504,7 +540,14 @@ fn abre_el_juego(t: &Arc<Todo>) {
             });
             return;
         }
-        Ok(false) => "Se abrió Minecraft. Elige el perfil zazazines y dale a Jugar.".to_string(),
+        Ok(false) => {
+            pinta(t, |v| {
+                v.set_mensaje("Se abrió Minecraft. Elige el perfil zazazines y dale a Jugar.".into());
+                v.set_estado(Estado::Jugando);
+            });
+            acompana(t);
+            return;
+        }
         Err(e) => format!("{e:#}"),
     };
     pinta(t, move |v| {

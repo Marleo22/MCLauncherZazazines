@@ -297,7 +297,7 @@ pub fn anima(v: &Ventana) -> Option<Rc<Timer>> {
         let ahora = Instant::now();
         let paso = (ahora - e.3).as_secs_f32().min(0.1);
         e.3 = ahora;
-        if !visible || v.get_pantalla() != 0 || v.get_estado() == Estado::Abriendo {
+        if !visible || v.get_pantalla() != 0 || matches!(v.get_estado(), Estado::Abriendo | Estado::Jugando) {
             r.set_interval(Duration::from_millis(300));
             return;
         }

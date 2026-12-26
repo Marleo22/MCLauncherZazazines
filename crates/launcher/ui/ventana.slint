@@ -19,7 +19,7 @@ global C {
     out property <color> verde: #4ED68A;
 }
 
-export enum Estado { revisando, pendiente, listo, trabajando, abriendo, faltan, error }
+export enum Estado { revisando, pendiente, listo, trabajando, abriendo, jugando, faltan, error }
 export enum Animo { nada, corre, come, cae, duerme }
 export struct Falta { nombre: string, pagina: string, listo: bool, ahora: bool }
 export struct Noticia { titulo: string, texto: string, fecha: string }
@@ -257,7 +257,7 @@ export component Ventana inherits Window {
     init => { Palette.color-scheme = ColorScheme.dark; }
 
     property <length> util: self.width - 76px;
-    property <bool> ocupado: estado == Estado.trabajando || estado == Estado.revisando || estado == Estado.abriendo;
+    property <bool> ocupado: estado == Estado.trabajando || estado == Estado.revisando || estado == Estado.abriendo || estado == Estado.jugando;
 
     // Inicio
     if pantalla == 0: Rectangle {
@@ -287,6 +287,7 @@ export component Ventana inherits Window {
                     activo: !root.ocupado;
                     texto: root.estado == Estado.revisando ? "Revisando" :
                         root.estado == Estado.abriendo ? "Abriendo" :
+                        root.estado == Estado.jugando ? "Jugando" :
                         root.estado == Estado.listo ? "Jugar" :
                         root.estado == Estado.faltan ? (root.guiando ? "Abrir otra vez" : root.por-bajar == 1 ? "Bajar el que falta" : "Bajar los " + root.por-bajar) :
                         root.estado == Estado.error ? root.boton-error : "Actualizar y jugar";

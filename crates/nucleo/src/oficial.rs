@@ -35,14 +35,67 @@ pub fn revisa(mc: &Path) -> Result<()> {
 /// El launcher oficial guarda sus perfiles al cerrarse: si está abierto, no ve
 /// el nuestro y además lo borra.
 pub fn abierto() -> bool {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let mut s = System::new();
-    s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    let hay = s.processes().values().any(|p| {
-        let n = p.name().to_string_lossy();
-        n.eq_ignore_ascii_case("MinecraftLauncher.exe") || n.eq_ignore_ascii_case("Minecraft.exe")
-    });
-    hay
+    Procesos::default().mira(Path::new("")).launcher
+}
+
+/// Qué hay abierto ahora mismo.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Abiertos {
+    pub launcher: bool,
+    pub juego: bool,
+}
+
+/// Recuerda los procesos ya vistos para que preguntar seguido cueste poco.
+#[derive(Default)]
+pub struct Procesos(sysinfo::System);
+
+impl Procesos {
+    /// `carpeta` es la del juego de zazazines: otro Minecraft no cuenta.
+    pub fn mira(&mut self, carpeta: &Path) -> Abiertos {
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+        let que = ProcessRefreshKind::nothing().with_cmd(UpdateKind::OnlyIfNotSet);
+        self.0.refresh_processes_specifics(ProcessesToUpdate::All, true, que);
+        let mut a = Abiertos::default();
+        for p in self.0.processes().values() {
+            let n = p.name().to_string_lossy();
+            a.launcher |= n.eq_ignore_ascii_case("MinecraftLauncher.exe") || n.eq_ignore_ascii_case("Minecraft.exe");
+            a.juego |= es_el_juego(&n, p.cmd().iter().map(|c| c.to_string_lossy()), carpeta);
+        }
+        a
+    }
+}
+
+/// El juego es un Java abierto con nuestra carpeta como `--gameDir`.
+fn es_el_juego<S: AsRef<str>>(nombre: &str, orden: impl Iterator<Item = S>, carpeta: &Path) -> bool {
+    let nombre = nombre.to_ascii_lowercase();
+    let Some("java" | "javaw") = nombre.strip_suffix(".exe").or(Some(&nombre)) else { return false };
+    let igual = |s: &str| s.replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    let carpeta = igual(&carpeta.to_string_lossy());
+    let mut antes = false;
+    for c in orden {
+        let c = c.as_ref();
+        if antes {
+            return !carpeta.is_empty() && igual(c) == carpeta;
+        }
+        antes = c == "--gameDir";
+    }
+    false
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn reconoce_solo_nuestro_juego() {
+        let c = Path::new(r"C:\Users\Ana\AppData\Roaming\Zazalauncher\juego");
+        let con = |n: &str, d: &str| es_el_juego(n, ["x", "--gameDir", d, "--uuid"].iter(), c);
+        assert!(con("javaw.exe", r"C:\Users\Ana\AppData\Roaming\Zazalauncher\juego"));
+        assert!(con("java.exe", r"c:/users/ana/appdata/roaming/zazalauncher/juego/"));
+        assert!(!con("javaw.exe", r"C:\Users\Ana\AppData\Roaming\.minecraft"));
+        assert!(!con("chrome.exe", r"C:\Users\Ana\AppData\Roaming\Zazalauncher\juego"));
+        assert!(!es_el_juego("javaw.exe", ["-jar", "forge.jar"].iter(), c));
+    }
 }
 
 /// El instalador de Forge agrega un perfil "forge" sin mods, y el launcher
