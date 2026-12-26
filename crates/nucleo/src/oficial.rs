@@ -32,17 +32,12 @@ pub fn revisa(mc: &Path) -> Result<()> {
     Ok(())
 }
 
-/// El launcher oficial guarda sus perfiles al cerrarse: si está abierto, no ve
-/// el nuestro y además lo borra.
-pub fn abierto() -> bool {
-    Procesos::default().mira(Path::new("")).launcher
-}
-
 /// Qué hay abierto ahora mismo.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Abiertos {
     pub launcher: bool,
-    pub juego: bool,
+    /// Números de proceso.
+    pub juego: Vec<u32>,
 }
 
 /// Recuerda los procesos ya vistos para que preguntar seguido cueste poco.
@@ -59,9 +54,19 @@ impl Procesos {
         for p in self.0.processes().values() {
             let n = p.name().to_string_lossy();
             a.launcher |= n.eq_ignore_ascii_case("MinecraftLauncher.exe") || n.eq_ignore_ascii_case("Minecraft.exe");
-            a.juego |= es_el_juego(&n, p.cmd().iter().map(|c| c.to_string_lossy()), carpeta);
+            if es_el_juego(&n, p.cmd().iter().map(|c| c.to_string_lossy()), carpeta) {
+                a.juego.push(p.pid().as_u32());
+            }
         }
         a
+    }
+
+    /// De estos, los que siguen abiertos.
+    pub fn vivos(&mut self, pids: &[u32]) -> Vec<u32> {
+        use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate};
+        let son: Vec<Pid> = pids.iter().map(|p| Pid::from_u32(*p)).collect();
+        self.0.refresh_processes_specifics(ProcessesToUpdate::Some(&son), true, ProcessRefreshKind::nothing());
+        son.into_iter().filter(|p| self.0.process(*p).is_some()).map(Pid::as_u32).collect()
     }
 }
 

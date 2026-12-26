@@ -8,6 +8,7 @@ pub mod importar;
 pub mod instalar;
 pub mod manifiesto;
 pub mod oficial;
+pub mod partida;
 pub mod propio;
 pub mod sincroniza;
 

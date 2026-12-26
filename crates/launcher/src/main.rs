@@ -11,7 +11,7 @@ use zaza_nucleo::{
     descarga::Red,
     instalar::{Aviso, Etapa, Fin, Motor},
     manifiesto::{Archivo, Manifiesto, Origen},
-    oficial, propio, sincroniza, Rutas,
+    oficial, partida, propio, sincroniza, Rutas,
 };
 
 mod escena;
@@ -321,9 +321,9 @@ fn revisa(t: &Arc<Todo>) {
             .collect();
         *t.lista.lock().unwrap() = Some(m);
         // Abrieron el launcher otra vez con el juego puesto.
-        let jugando = listo && oficial::Procesos::default().mira(&t.motor.rutas.juego()).juego;
+        let jugando = listo && !oficial::Procesos::default().mira(&t.motor.rutas.juego()).juego.is_empty();
         if jugando {
-            acompana(t);
+            acompana(t, vec![]);
         }
         pinta(t, move |v| {
             v.set_mensaje(mensaje.into());
@@ -546,25 +546,12 @@ fn juega(t: &Arc<Todo>) {
 }
 
 /// El botón dice "Jugando" hasta que se cierra Minecraft.
-fn acompana(t: &Arc<Todo>) {
+fn acompana(t: &Arc<Todo>, antes: Vec<u32>) {
     let t = t.clone();
     std::thread::spawn(move || {
-        let (mut p, carpeta) = (oficial::Procesos::default(), t.motor.rutas.juego());
-        let (empezo, mut jugo, mut nada) = (Instant::now(), false, 0);
-        loop {
-            let a = p.mira(&carpeta);
-            if a.juego && !jugo {
-                jugo = true;
-                pinta(&t, |v| v.set_mensaje("Minecraft está abierto. ¡Suerte con los jefes!".into()));
-            }
-            // El launcher oficial tarda en aparecer y se cierra al abrir el juego.
-            let sigue = a.juego || (!jugo && (a.launcher || empezo.elapsed().as_secs() < 60));
-            nada = if sigue { 0 } else { nada + 1 };
-            if nada == 3 {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_secs(4));
-        }
+        partida::espera(&t.motor.rutas.juego(), &antes, || {
+            pinta(&t, |v| v.set_mensaje("Minecraft está abierto. ¡Suerte con los jefes!".into()));
+        });
         pinta(&t, |v| {
             v.set_mensaje("Todo al día. ¡A jugar!".into());
             v.set_estado(Estado::Listo);
@@ -575,10 +562,14 @@ fn acompana(t: &Arc<Todo>) {
 /// Si no se puede abrir, el juego sigue al día: solo se avisa y el botón
 /// queda en "Jugar".
 fn abre_el_juego(t: &Arc<Todo>) {
+    let mut antes = vec![];
     let abierto = (|| {
         let m = t.lista.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("Falta la lista."))?;
         let a = t.ajustes.lock().unwrap().clone();
-        if oficial::abierto() {
+        let hay = oficial::Procesos::default().mira(&t.motor.rutas.juego());
+        antes = hay.juego;
+        // Guarda sus perfiles al cerrarse: abierto no ve el nuestro y lo borra.
+        if hay.launcher {
             anyhow::bail!("El launcher oficial de Minecraft está abierto. Ciérralo y toca Jugar otra vez.");
         }
         oficial::pon_perfil(&t.motor.minecraft, &m, &a, &t.motor.rutas, &oficial::ahora())?;
@@ -597,7 +588,7 @@ fn abre_el_juego(t: &Arc<Todo>) {
                 v.set_mensaje("Se abrió Minecraft. Elige el perfil zazazines y dale a Jugar.".into());
                 v.set_estado(Estado::Jugando);
             });
-            acompana(t);
+            acompana(t, antes);
             return;
         }
         Err(e) => format!("{e:#}"),
