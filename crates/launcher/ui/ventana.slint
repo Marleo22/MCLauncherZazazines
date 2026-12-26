@@ -44,6 +44,7 @@ component Boton inherits Rectangle {
     in property <string> texto;
     in property <bool> grande;
     in property <bool> activo: true;
+    in property <bool> fuerte;
     callback pulsado();
     height: grande ? 64px : 42px;
     min-width: grande ? 330px : t.preferred-width + 36px;
@@ -58,7 +59,7 @@ component Boton inherits Rectangle {
         y: root.grande && toque.pressed ? 4px : 0px;
         height: root.grande ? parent.height - 5px : parent.height;
         border-radius: 5px;
-        background: !root.activo ? C.alto : root.grande
+        background: !root.activo ? C.alto : root.grande || root.fuerte
             ? (toque.has-hover ? #EB3540 : C.rojo)
             : (toque.has-hover ? C.borde : C.alto);
         t := T {
@@ -69,6 +70,7 @@ component Boton inherits Rectangle {
             font-weight: root.grande ? 700 : 600;
             font-size: root.grande ? 21px : 15px;
             letter-spacing: root.grande ? -1.8px : 0px;
+            opacity: root.activo || root.grande ? 1 : 0.55;
         }
     }
     Foco { activo: f.has-focus; }
@@ -240,6 +242,10 @@ export component Ventana inherits Window {
     callback abrir(string);
     callback elige-memoria(int);
     callback cambia-cerrar();
+    callback guardar();
+    in property <bool> sin-guardar;
+    in property <string> aviso-ajustes;
+    in property <bool> aviso-malo;
     callback mover();
     callback minimizar();
     callback cerrar();
@@ -406,6 +412,17 @@ export component Ventana inherits Window {
                 }
             }
             HorizontalLayout {
+                spacing: 14px;
+                Boton { horizontal-stretch: 0; texto: "Guardar cambios"; fuerte: true; activo: root.sin-guardar; pulsado => { root.guardar(); } }
+                T {
+                    horizontal-stretch: 1;
+                    text: root.sin-guardar && root.aviso-ajustes == "" ? "Tienes cambios sin guardar." : root.aviso-ajustes;
+                    font-size: 14px; font-weight: 500; vertical-alignment: center; wrap: word-wrap;
+                    color: root.aviso-malo ? #FF7A80 : root.sin-guardar ? C.texto : C.cian;
+                    accessible-role: text;
+                }
+            }
+            HorizontalLayout {
                 alignment: start; spacing: 12px;
                 Boton { texto: "Reparar archivos del juego"; activo: !root.ocupado; pulsado => { root.pantalla = 0; root.reparar(); } }
             }
@@ -435,5 +452,9 @@ export component Ventana inherits Window {
         Image { source: @image-url("img/cara.png"); y: 18px; width: 44px; height: 44px; image-rendering: pixelated; }
         Nav { y: 92px; texto: "Inicio"; icono: @image-url("img/inicio.svg"); aqui: root.pantalla == 0; pulsado => { root.pantalla = 0; } }
         Nav { y: parent.height - 74px; texto: "Ajustes"; icono: @image-url("img/ajustes.svg"); aqui: root.pantalla == 1; pulsado => { root.pantalla = 1; } }
+        if root.sin-guardar && root.pantalla != 1: Rectangle {
+            x: 50px; y: parent.height - 70px; width: 9px; height: 9px;
+            border-radius: 4.5px; background: C.cian;
+        }
     }
 }

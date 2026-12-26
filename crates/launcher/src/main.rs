@@ -108,7 +108,8 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
         ocupado: AtomicBool::new(false),
         ventana: d,
     });
-    pinta_ajustes(v, &t);
+    let guardados = t.ajustes.lock().unwrap().clone();
+    pinta_borrador(v, &t, guardados);
 
     v.on_principal({
         let t = t.clone();
@@ -140,43 +141,60 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
             let _ = open::that_detached(p.as_str());
         }
     });
+    // Lo que se ve en Ajustes es un borrador hasta tocar "Guardar cambios".
     v.on_elige_memoria({
         let t = t.clone();
         move |g| {
-            t.ajustes.lock().unwrap().memoria_gb = (g.max(0) as u32).clamp(MEMORIA_MIN, tope(memoria_total_gb()));
-            guarda_ajustes(&t);
+            let Some(v) = t.ventana.upgrade() else { return };
+            let g = (g.max(0) as u32).clamp(MEMORIA_MIN, tope(memoria_total_gb()));
+            pinta_borrador(&v, &t, Ajustes { memoria_gb: g, ..borrador(&v) });
         }
     });
     v.on_cambia_cerrar({
         let t = t.clone();
         move || {
-            {
-                let mut a = t.ajustes.lock().unwrap();
-                a.cerrar_al_jugar = !a.cerrar_al_jugar;
-            }
-            guarda_ajustes(&t);
+            let Some(v) = t.ventana.upgrade() else { return };
+            let a = borrador(&v);
+            pinta_borrador(&v, &t, Ajustes { cerrar_al_jugar: !a.cerrar_al_jugar, ..a });
         }
+    });
+    v.on_guardar({
+        let t = t.clone();
+        move || guarda_ajustes(&t)
     });
     revisa(&t);
     Ok(Some(candado))
 }
 
-fn pinta_ajustes(v: &Ventana, t: &Todo) {
-    let a = t.ajustes.lock().unwrap();
-    v.set_memoria(a.memoria_gb as i32);
+fn borrador(v: &Ventana) -> Ajustes {
+    Ajustes { memoria_gb: v.get_memoria() as u32, cerrar_al_jugar: v.get_cerrar_al_jugar() }
+}
+
+fn pinta_borrador(v: &Ventana, t: &Todo, a: Ajustes) {
     let total = memoria_total_gb();
+    v.set_memoria(a.memoria_gb as i32);
     v.set_memoria_tope(tope(total) as i32);
     v.set_memoria_recomendada(recomendada(total) as i32);
     v.set_consejo(consejo(a.memoria_gb, total).into());
     v.set_cerrar_al_jugar(a.cerrar_al_jugar);
+    v.set_sin_guardar(a != *t.ajustes.lock().unwrap());
+    v.set_aviso_ajustes("".into());
+    v.set_aviso_malo(false);
 }
 
 fn guarda_ajustes(t: &Todo) {
-    let r = t.ajustes.lock().unwrap().guarda(&t.motor.rutas);
     let Some(v) = t.ventana.upgrade() else { return };
-    pinta_ajustes(&v, t);
-    if let Err(e) = r {
-        v.set_consejo(format!("No pude guardar: {e}").into());
+    let a = borrador(&v);
+    match a.guarda(&t.motor.rutas) {
+        Ok(()) => {
+            *t.ajustes.lock().unwrap() = a.clone();
+            pinta_borrador(&v, t, a);
+            v.set_aviso_ajustes("Guardado. Se usa la próxima vez que toques Jugar.".into());
+        }
+        Err(e) => {
+            v.set_aviso_ajustes(format!("No se pudo guardar: {e}").into());
+            v.set_aviso_malo(true);
+        }
     }
 }
 
