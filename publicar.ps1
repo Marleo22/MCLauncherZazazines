@@ -23,7 +23,15 @@ if ($Publicar) {
     if ($LASTEXITCODE -ne 0) { throw 'Falta entrar a GitHub: gh auth login' }
 }
 
-$paquete = Invoke-RestMethod "https://raw.githubusercontent.com/$repo/main/paquete/paquete.json"
+# GitHub a veces responde que está saturado.
+function Trae($hazlo) {
+    for ($i = 1; ; $i++) {
+        try { return & $hazlo } catch { if ($i -ge 5) { throw } }
+        Start-Sleep (5 * $i)
+    }
+}
+
+$paquete = Trae { Invoke-RestMethod "https://raw.githubusercontent.com/$repo/main/paquete/paquete.json" }
 $delServidor = $paquete.solo_servidor | ForEach-Object { ($_ -replace '^mods/', '') -replace '-\d.*$', '' }
 $argumentos = @()
 foreach ($j in $Propio + $Pon) {
@@ -43,8 +51,8 @@ $taller = "$Casa\publicaciones\$marca"
 New-Item -ItemType Directory -Force $taller | Out-Null
 if (-not $Lista) {
     $Lista = "$taller\lista-anterior.json"
-    Invoke-WebRequest -UseBasicParsing "$ultima/actualizacion.json" -OutFile $Lista
-    Invoke-WebRequest -UseBasicParsing "https://github.com/$repo/releases/download/launcher-prueba/zaza-publicar.exe" -OutFile "$Casa\zaza-publicar.exe"
+    Trae { Invoke-WebRequest -UseBasicParsing "$ultima/actualizacion.json" -OutFile $Lista }
+    Trae { Invoke-WebRequest -UseBasicParsing "https://github.com/$repo/releases/download/launcher-prueba/zaza-publicar.exe" -OutFile "$Casa\zaza-publicar.exe" }
 }
 $salida = "$taller\salida"
 Push-Location -LiteralPath $Casa
@@ -57,7 +65,7 @@ if (-not $Publicar) {
 }
 
 # El launcher viaja en cada Release, para que el enlace de los amigos no cambie.
-Invoke-WebRequest -UseBasicParsing "$ultima/Zazalauncher.exe" -OutFile "$salida\Zazalauncher.exe"
+Trae { Invoke-WebRequest -UseBasicParsing "$ultima/Zazalauncher.exe" -OutFile "$salida\Zazalauncher.exe" }
 $archivos = (Get-ChildItem -LiteralPath $salida).FullName
 # gh la crea como borrador, sube todo y hasta el final la publica.
 gh release create "mods-$marca" @archivos --repo $repo --target main --latest --title "Mods $marca" --notes "Lista de mods actualizada. Créditos: https://github.com/$repo/blob/main/docs/creditos.md"
