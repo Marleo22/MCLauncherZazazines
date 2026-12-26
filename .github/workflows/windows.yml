@@ -72,8 +72,8 @@ jobs:
           cargo test --locked --release -p zaza-publicar -- --ignored vuelve_a_firmar
           if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar la lista' }
           copy "$t\lista.json" "$w\actualizacion.json"
-          @{ url = 'http://127.0.0.1:8123/actualizacion.json'; clave_publica = (Get-Content "$t\publica.txt") } | ConvertTo-Json | Set-Content "$t\config.json" -Encoding Ascii
-          $sitio = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', $w -PassThru
+          @{ url = 'http://127.0.0.1:8123/actualizacion.json'; clave_publica = [IO.File]::ReadAllText("$t\publica.txt").Trim() } | ConvertTo-Json | Set-Content "$t\config.json" -Encoding Ascii
+          $sitio = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', $w -RedirectStandardError "$t\sitio.log" -PassThru
           Start-Sleep 2
           $env:ZAZA_CONFIG = "$t\config.json"
           $viejo = Start-Process "$pc\Zazalauncher (1).exe" -PassThru
@@ -84,7 +84,10 @@ jobs:
             if ($viejo.HasExited -and $abierto -and @(dir $pc).Count -eq 1) { break }
           }
           Stop-Process $sitio
-          dir $pc
+          dir $pc; Get-Content "$t\sitio.log"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = New-Object System.Drawing.Bitmap 1024, 768
+          [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$pwd/cambio.png")
           if ((Get-FileHash "$pc\Zazalauncher (1).exe").Hash -ne $quiero) { throw 'No se cambió' }
           if (-not $viejo.HasExited -or -not $abierto) { throw 'No se volvió a abrir' }
           if (@(dir $pc).Count -ne 1) { throw 'Quedó el anterior' }
@@ -102,12 +105,14 @@ jobs:
           if ($p.HasExited) { throw "El launcher se cerró solo: $($p.ExitCode)" }
           Stop-Process $p
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: zazalauncher-windows
           path: |
             target/release/zazalauncher.exe
             target/release/zaza-publicar.exe
             captura.png
+            cambio.png
       # Versión de prueba: al ser pre-release no reemplaza la lista de mods, que
       # el launcher busca en la Release más reciente.
       - name: Poner el .exe de prueba para descargar
