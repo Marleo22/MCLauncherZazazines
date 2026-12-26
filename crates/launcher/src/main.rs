@@ -305,6 +305,7 @@ impl Aviso for Pantalla {
         let texto = match e {
             Etapa::Revisando => "Revisando archivos",
             Etapa::Descargando => "Bajando mods",
+            Etapa::Importando => "Trayendo tus controles y mapas",
             Etapa::Cambiando => "Poniendo todo en su lugar",
             Etapa::Java => "Bajando Java 17",
             Etapa::Forge => "Instalando Forge, puede tardar unos minutos",

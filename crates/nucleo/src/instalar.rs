@@ -3,7 +3,7 @@
 use crate::{
     ajustes::Ajustes,
     descarga::Red,
-    escribe_seguro, firma,
+    escribe_seguro, firma, importar,
     manifiesto::{Archivo, Manifiesto, Remoto},
     oficial, sincroniza, Rutas,
 };
@@ -35,6 +35,7 @@ impl Sobre {
 pub enum Etapa {
     Revisando,
     Descargando,
+    Importando,
     Cambiando,
     Java,
     Forge,
@@ -123,6 +124,11 @@ impl Motor {
         let faltan = sincroniza::descarga(&plan, &self.rutas, &self.red, &self.carpetas, alto, &av)?;
         if !faltan.is_empty() {
             return Ok(Fin::Faltan(faltan));
+        }
+        if importar::falta(&self.rutas) {
+            aviso.etapa(Etapa::Importando, 0);
+            let de = importar::elige(m, &self.carpetas);
+            importar::importa(&self.rutas, de.as_deref())?;
         }
         // Forge va antes del cambio: si falla, los mods siguen como estaban.
         if reparar || !self.forge_listo(m) {

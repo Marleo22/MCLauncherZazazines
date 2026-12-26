@@ -4,6 +4,7 @@
 pub mod ajustes;
 pub mod descarga;
 pub mod firma;
+pub mod importar;
 pub mod instalar;
 pub mod manifiesto;
 pub mod oficial;

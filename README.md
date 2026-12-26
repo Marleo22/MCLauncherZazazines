@@ -20,18 +20,20 @@ Guarda `zaza.privada` en la carpeta actual y muestra la clave pública, que va e
 
 ## Publicar una actualización
 
-1. Cambia los mods en la carpeta del servidor y, si hace falta, `paquete/paquete.json`.
+1. Cambia los mods en tu instalación de Bosses World y, si hace falta, `paquete/paquete.json`.
 2. Arma la actualización:
 
    ```bash
-   cargo run --release -p zaza-publicar -- arma paquete/paquete.json "C:/ruta/del/servidor" salida
+   cargo run --release -p zaza-publicar -- arma paquete/paquete.json "C:/ruta/de/Bosses World" salida
    ```
 
 3. Sube todo lo que quedó en `salida` a una Release nueva.
 
 Con una clave de la API de CurseForge en la variable `CURSEFORGE_API_KEY`, los mods de CurseForge también se bajan solos. La clave se usa solo en este paso y no va dentro del launcher. Se pide en [console.curseforge.com](https://console.curseforge.com).
 
-Lo que está en Modrinth se encuentra solo. Cada mod que no esté ahí va en `fuentes`, con `{"pagina": "..."}` si se baja a mano, `{"url": "..."}` si tiene descarga directa, o `"propio"` si se sube con la Release. Las configuraciones solo se comparten si se nombran en `incluir`, porque las del servidor pueden tener claves.
+Se publica desde la instalación de un jugador, no desde el servidor: el servidor no tiene los mods de gráficos ni de interfaz.
+
+Lo que está en Modrinth o CurseForge se encuentra solo. Lo que no esté en ninguno va en `fuentes`, con `{"pagina": "..."}` si se baja a mano, `{"url": "..."}` si tiene descarga directa, o `"propio"` si se sube con la Release. Las configuraciones solo se comparten si se nombran en `incluir`, porque las del servidor pueden tener claves.
 
 ## Compilar
 

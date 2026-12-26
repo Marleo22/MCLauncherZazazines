@@ -355,3 +355,38 @@ fn si_forge_falla_los_mods_no_cambian() {
     assert!(matches!(t.corre(false).unwrap(), Fin::Listo));
     assert_eq!(t.lee("mods/a.jar").unwrap(), "A1");
 }
+
+#[test]
+fn la_primera_vez_trae_lo_del_jugador() {
+    let mut t = Mesa::nueva();
+    let inst = t.m.rutas.base.parent().unwrap().join("Instances");
+    let pon = |i: &str, r: &str, d: &str| {
+        let p = inst.join(i).join(r);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, d).unwrap();
+    };
+    for (i, quien) in [("Bosses TESTER", "prueba"), ("Bosses", "mio"), ("Navidad", "otro")] {
+        pon(i, "options.txt", quien);
+        pon(i, "config/x/a.toml", quien);
+        pon(i, "xaero/mapa.zip", quien);
+        pon(i, "saves/mundo/level.dat", "pesado");
+        pon(i, "minecraftinstance.json", "{}");
+        pon(i, if quien == "otro" { "mods/navidad.jar" } else { "mods/a.jar" }, "A1");
+        std::thread::sleep(std::time::Duration::from_millis(15));
+        t.m.carpetas.push(inst.join(i).join("mods"));
+    }
+    t.pon("xaero/mapa.zip", "ya estaba");
+    let a = t.s.archivo("mods/a.jar", b"A1");
+    t.publica(vec![a]);
+    t.corre(false).unwrap();
+    assert_eq!(t.lee("options.txt").unwrap(), "mio", "la última usada, no otro modpack");
+    assert_eq!(t.lee("config/x/a.toml").unwrap(), "mio");
+    assert_eq!(t.lee("xaero/mapa.zip").unwrap(), "ya estaba");
+    assert!(t.lee("saves/mundo/level.dat").is_none() && t.lee("minecraftinstance.json").is_none());
+    assert!(inst.join("Bosses/options.txt").exists());
+    // Solo pasa una vez: lo que el jugador borre después no regresa.
+    fs::remove_file(t.m.rutas.juego().join("config/x/a.toml")).unwrap();
+    t.publica(vec![]);
+    t.corre(false).unwrap();
+    assert!(t.lee("config/x/a.toml").is_none());
+}

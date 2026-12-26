@@ -12,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked
       - run: cargo build --locked --release -p zazalauncher -p zaza-publicar
       - name: Abrir el launcher y sacar una captura

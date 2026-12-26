@@ -123,7 +123,17 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
         bail!("paquete.json habla de {s}, pero no está en la carpeta.");
     }
     let modrinth = busca_modrinth(sha1s.values().collect())?;
-    let curseforge = busca_curseforge(&p, &rutas, juego)?;
+    // Primero Modrinth; en CurseForge solo se busca lo que falte.
+    let pendientes: Vec<String> = rutas
+        .iter()
+        .filter(|r| match p.fuentes.get(*r) {
+            Some(Fuente::Pagina(_)) => true,
+            Some(_) => false,
+            None => !modrinth.contains_key(&sha1s[*r]),
+        })
+        .cloned()
+        .collect();
+    let mut curseforge = busca_curseforge(&pendientes, juego)?;
 
     let mut archivos = vec![];
     let mut sin_fuente = vec![];
@@ -134,12 +144,9 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
         let sha256 = huella(&real)?;
         let origen = match p.fuentes.get(ruta) {
             Some(Fuente::Url(u)) => Origen::Url(u.clone()),
-            Some(Fuente::Pagina(u)) => match curseforge.get(ruta) {
-                Some(directo) => Origen::Url(directo.clone()),
-                None => {
-                    a_mano.push(ruta.clone());
-                    Origen::Pagina(u.clone())
-                }
+            Some(Fuente::Pagina(u)) => match curseforge.remove(ruta) {
+                Some(o) => o,
+                None => Origen::Pagina(u.clone()),
             },
             Some(Fuente::Propio) => {
                 propios.push((real.clone(), sha256.clone()));
@@ -147,12 +154,18 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
             }
             None => match modrinth.get(&sha1s[ruta]) {
                 Some(u) => Origen::Url(u.clone()),
-                None => {
-                    sin_fuente.push(ruta.clone());
-                    continue;
-                }
+                None => match curseforge.remove(ruta) {
+                    Some(o) => o,
+                    None => {
+                        sin_fuente.push(ruta.clone());
+                        continue;
+                    }
+                },
             },
         };
+        if let Origen::Pagina(_) = origen {
+            a_mano.push(ruta.clone());
+        }
         archivos.push(Archivo {
             ruta: ruta.clone(),
             sha256,
@@ -219,54 +232,120 @@ fn busca_modrinth(sha1s: Vec<&String>) -> Result<HashMap<String, String>> {
         .collect())
 }
 
-/// Con una clave de CurseForge, cambia las páginas por descargas directas. La
-/// clave solo se usa aquí, al publicar: nunca llega al launcher. Si el autor
-/// bloqueó su mod para otros programas, CurseForge no da enlace y queda a mano.
-fn busca_curseforge(p: &Paquete, rutas: &[String], juego: &Path) -> Result<HashMap<String, String>> {
+/// Huella con la que CurseForge reconoce archivos: murmur2 sin espacios.
+fn huella_curse(datos: &[u8]) -> u32 {
+    const M: u32 = 0x5bd1_e995;
+    let d: Vec<u8> = datos.iter().copied().filter(|b| !matches!(b, 9 | 10 | 13 | 32)).collect();
+    let mut h = 1 ^ d.len() as u32;
+    let mut trozos = d.chunks_exact(4);
+    for c in &mut trozos {
+        let mut k = u32::from_le_bytes(c.try_into().unwrap()).wrapping_mul(M);
+        k = (k ^ (k >> 24)).wrapping_mul(M);
+        h = h.wrapping_mul(M) ^ k;
+    }
+    let r = trozos.remainder();
+    if !r.is_empty() {
+        for (i, b) in r.iter().enumerate() {
+            h ^= (*b as u32) << (8 * i);
+        }
+        h = h.wrapping_mul(M);
+    }
+    h = (h ^ (h >> 13)).wrapping_mul(M);
+    h ^ (h >> 15)
+}
+
+/// Pregunta a CurseForge por los archivos exactos. La clave solo se usa aquí,
+/// al publicar: nunca llega al launcher. Si el autor bloqueó su mod para otros
+/// programas no hay descarga directa y se devuelve su página.
+fn busca_curseforge(rutas: &[String], juego: &Path) -> Result<HashMap<String, Origen>> {
     #[derive(Deserialize)]
-    struct Respuesta {
-        data: Vec<Fichero>,
+    struct R<T> {
+        data: T,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Iguales {
+        exact_matches: Vec<Igual>,
+    }
+    #[derive(Deserialize)]
+    struct Igual {
+        file: Fichero,
     }
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Fichero {
         id: u64,
+        mod_id: u64,
         download_url: Option<String>,
-        hashes: Vec<Hash>,
+        file_fingerprint: u32,
     }
     #[derive(Deserialize)]
-    struct Hash {
-        value: String,
+    struct Mod {
+        id: u64,
+        links: Enlaces,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Enlaces {
+        website_url: String,
     }
     let clave = std::env::var("CURSEFORGE_API_KEY").unwrap_or_default();
-    let ids: HashMap<u64, &String> = rutas
-        .iter()
-        .filter_map(|r| match p.fuentes.get(r)? {
-            Fuente::Pagina(u) if u.starts_with("https://www.curseforge.com/") => {
-                Some((u.rsplit_once("/files/")?.1.trim_end_matches('/').parse().ok()?, r))
-            }
-            _ => None,
-        })
-        .collect();
-    if clave.is_empty() || ids.is_empty() {
-        return Ok(HashMap::new());
+    let mut v = HashMap::new();
+    if rutas.is_empty() {
+        return Ok(v);
+    }
+    if clave.trim().is_empty() {
+        println!("Sin CURSEFORGE_API_KEY: no busco en CurseForge.");
+        return Ok(v);
     }
     let api = std::env::var("ZAZA_CURSEFORGE").unwrap_or("https://api.curseforge.com".into());
-    let r: Respuesta = ureq::post(format!("{api}/v1/mods/files"))
-        .header("x-api-key", clave.trim())
-        .send_json(serde_json::json!({ "fileIds": ids.keys().collect::<Vec<_>>() }))
-        .context("CurseForge no aceptó la consulta. Revisa CURSEFORGE_API_KEY")?
+    let pide = |ruta: &str, cuerpo: serde_json::Value| {
+        ureq::post(format!("{api}{ruta}"))
+            .header("x-api-key", clave.trim())
+            .send_json(cuerpo)
+            .context("CurseForge no aceptó la consulta. Revisa CURSEFORGE_API_KEY")
+    };
+    let mut por_huella = HashMap::new();
+    for r in rutas {
+        por_huella.insert(huella_curse(&fs::read(juego.join(r))?), r);
+    }
+    let huellas: Vec<&u32> = por_huella.keys().collect();
+    let r: R<Iguales> = pide("/v1/fingerprints/432", serde_json::json!({ "fingerprints": huellas }))?
         .body_mut()
         .read_json()?;
-    let mut v = HashMap::new();
-    for f in r.data {
-        let (Some(ruta), Some(url)) = (ids.get(&f.id), f.download_url) else { continue };
-        let sha1 = hex(&Sha1::digest(fs::read(juego.join(ruta))?));
-        if f.hashes.iter().any(|h| h.value.eq_ignore_ascii_case(&sha1)) {
-            v.insert(ruta.to_string(), url.replace(' ', "%20"));
-        } else {
-            println!("Ojo: {ruta} no es el mismo archivo que está en su página.");
+    let mut bloqueados = vec![];
+    for Igual { file: f } in r.data.exact_matches {
+        let Some(ruta) = por_huella.get(&f.file_fingerprint) else { continue };
+        match f.download_url {
+            Some(u) => {
+                v.insert(ruta.to_string(), Origen::Url(u.replace(' ', "%20")));
+            }
+            None => bloqueados.push((f.mod_id, f.id, ruta.to_string())),
+        }
+    }
+    bloqueados.retain(|b| !v.contains_key(&b.2));
+    if !bloqueados.is_empty() {
+        let ids: Vec<u64> = bloqueados.iter().map(|b| b.0).collect();
+        let r: R<Vec<Mod>> =
+            pide("/v1/mods", serde_json::json!({ "modIds": ids }))?.body_mut().read_json()?;
+        let paginas: HashMap<u64, String> =
+            r.data.into_iter().map(|m| (m.id, m.links.website_url)).collect();
+        for (m, f, ruta) in bloqueados {
+            if let Some(p) = paginas.get(&m) {
+                v.insert(ruta, Origen::Pagina(format!("{p}/files/{f}")));
+            }
         }
     }
     Ok(v)
+}
+
+#[cfg(test)]
+mod pruebas {
+    #[test]
+    fn huella_como_la_de_curseforge() {
+        // Valores de murmur2 con semilla 1, calculados aparte.
+        for (t, h) in [("", 1540447798u32), ("hola", 562513149), ("hola mundo\n", 1911212772), ("a b\tc\r\nd e", 3469237630)] {
+            assert_eq!(super::huella_curse(t.as_bytes()), h, "{t:?}");
+        }
+    }
 }
