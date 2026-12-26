@@ -1,13 +1,12 @@
-//! La escena de Inicio, viva: la rata respira, voltea a ver el mouse y mueve la cola.
+//! La escena de Inicio, viva: la rata respira, mece la cabeza y mueve la cola.
 //!
 //! Se calcula cuadro por cuadro con el procesador, solo cuando se está viendo,
 //! y baja sola los cuadros por segundo si la PC es lenta.
 //! Las medidas están en puntos de una escena de 1920x1080.
 
 use crate::{Estado, Ventana};
-use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
+use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode};
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -166,14 +165,14 @@ impl Escena {
         }
     }
 
-    /// `t` en segundos; `mira` es hacia dónde ve la rata, de -1 a 1.
-    fn cuadro(&self, t: f32, mira: (f32, f32)) -> Lienzo {
+    /// `t` en segundos.
+    fn cuadro(&self, t: f32) -> Lienzo {
         let mut c = self.base.clone();
         let (w, h) = (c.width() as usize, c.height() as usize);
         let e = w as f32 / 1920.0;
         let aire = (t * 1.75).sin();
-        let giro = 0.016 * (t * 1.15 - 0.9).sin() + 0.014 * mira.0;
-        let (vx, vy) = (13.0 * mira.0, 8.0 * mira.1 - 5.0 * aire);
+        let giro = 0.018 * (t * 1.15 - 0.9).sin();
+        let vy = -5.0 * aire;
         // El brillo cruza los lentes y descansa un rato.
         let brillo = 1130.0 + 900.0 * (t % 4.5) / 1.6;
         let pulso = 1.0 + 0.1 * (t * 2.6).sin();
@@ -186,7 +185,7 @@ impl Escena {
             .map(|(k, q)| {
                 let (x, y) = ((k % ew * LADO) as f32 / e, (k / ew * LADO) as f32 / e);
                 let ola = if q.cola > 0.0 { 10.0 * (t * 2.1 + (y - 720.0) / 110.0).sin() } else { 0.0 };
-                let dx = q.cabeza * (vx - (y - 420.0) * giro) + q.cola * ola;
+                let dx = q.cabeza * (420.0 - y) * giro + q.cola * ola;
                 let dy = q.cabeza * ((x - 1420.0) * giro + vy) - q.torso * 5.0 * aire * (1.0 - q.cabeza);
                 ((dx * e * 65536.0) as i32, (dy * e * 65536.0) as i32)
             })
@@ -267,51 +266,29 @@ impl Escena {
 /// Mueve la escena mientras exista el reloj que devuelve.
 pub fn anima(v: &Ventana) -> Option<Rc<Timer>> {
     let mut escena = Escena::nueva(v.get_escena().to_rgb8()?)?;
-    // Hacia dónde está el mouse, visto desde la cabeza de la rata.
-    let mouse = Rc::new(Cell::new((0.0f32, 0.0f32)));
-    v.window().on_winit_window_event({
-        let mouse = mouse.clone();
-        move |w, e| {
-            match e {
-                WindowEvent::CursorMoved { position, .. } => {
-                    let f = w.scale_factor();
-                    let ancho = w.size().width as f32 - BARRA * f;
-                    let (x, y) = ((position.x as f32 - BARRA * f) / ancho, position.y as f32 / ancho);
-                    mouse.set((((x - 0.70) * 2.2).clamp(-1.0, 1.0), ((y - 0.13) * 3.0).clamp(-1.0, 1.0)));
-                }
-                WindowEvent::CursorLeft { .. } => mouse.set((0.0, 0.0)),
-                _ => {}
-            }
-            EventResult::Propagate
-        }
-    });
     let reloj = Rc::new(Timer::default());
     let (d, r) = (v.as_weak(), Rc::downgrade(&reloj));
-    // Tiempo que lleva andando, hacia dónde ve ahora y cuánto cuesta un cuadro.
-    let estado = RefCell::new((0.0f32, (0.0f32, 0.0f32), 0.004f32, Instant::now()));
+    // Tiempo que lleva andando, cuánto cuesta un cuadro y cuándo fue el último.
+    let (mut t, mut costo, mut ultimo) = (0.0f32, 0.004f32, Instant::now());
     reloj.start(TimerMode::Repeated, Duration::from_millis(33), move || {
         let (Some(v), Some(r)) = (d.upgrade(), r.upgrade()) else { return };
         let w = v.window();
         let visible = w.with_winit_window(|w| w.has_focus() && w.is_minimized() != Some(true)).unwrap_or(false);
-        let mut e = estado.borrow_mut();
         let ahora = Instant::now();
-        let paso = (ahora - e.3).as_secs_f32().min(0.1);
-        e.3 = ahora;
+        let paso = (ahora - ultimo).as_secs_f32().min(0.1);
+        ultimo = ahora;
         if !visible || v.get_pantalla() != 0 || matches!(v.get_estado(), Estado::Abriendo | Estado::Jugando) {
             r.set_interval(Duration::from_millis(300));
             return;
         }
-        e.0 += paso;
-        let (m, s) = (mouse.get(), 1.0 - (-paso * 5.0).exp());
-        e.1 .0 += (m.0 - e.1 .0) * s;
-        e.1 .1 += (m.1 - e.1 .1) * s;
+        t += paso;
         let ancho = w.size().width as f32 - BARRA * w.scale_factor();
         escena.ajusta((ancho.round() as u32).clamp(320, 3840));
         let antes = Instant::now();
-        v.set_escena(Image::from_rgb8(escena.cuadro(e.0, e.1)));
+        v.set_escena(Image::from_rgb8(escena.cuadro(t)));
         // Nunca más de una octava parte de un núcleo: de 30 a 8 cuadros por segundo.
-        e.2 += (antes.elapsed().as_secs_f32() - e.2) * 0.1;
-        r.set_interval(Duration::from_secs_f32((e.2 * 8.0).clamp(0.033, 0.125)));
+        costo += (antes.elapsed().as_secs_f32() - costo) * 0.1;
+        r.set_interval(Duration::from_secs_f32((costo * 8.0).clamp(0.033, 0.125)));
     });
     Some(reloj)
 }
@@ -330,12 +307,12 @@ mod pruebas {
         let mut e = escena();
         for w in [320, 1044, 1566] {
             e.ajusta(w);
-            let (a, b) = (e.cuadro(0.0, (-1.0, -1.0)), e.cuadro(5.1, (1.0, 1.0)));
+            let (a, b) = (e.cuadro(0.0), e.cuadro(5.1));
             assert_eq!((a.width(), a.height()), (w, w * 9 / 16));
             assert!(a.as_slice() != b.as_slice());
         }
         // Horas abierto, sin salirse de la imagen.
-        e.cuadro(90_000.0, (1.0, -1.0));
+        e.cuadro(90_000.0);
     }
 
     /// Con ZAZA_CUADROS=carpeta guarda cuadros para verlos y dice cuánto tardan.
@@ -347,8 +324,7 @@ mod pruebas {
         let antes = Instant::now();
         let todos: Vec<_> = (0..240)
             .map(|i| {
-                let t = i as f32 / 30.0;
-                e.cuadro(t, ((t * 0.8).sin(), 0.6 * (t * 1.3).cos()))
+                e.cuadro(i as f32 / 30.0)
             })
             .collect();
         println!("{:.1} ms por cuadro", antes.elapsed().as_secs_f32() * 1000.0 / 240.0);

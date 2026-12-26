@@ -1,0 +1,20 @@
+type = fancymenu_layout
+
+layout-meta {
+  identifier = title_screen
+  render_custom_elements_behind_vanilla = false
+  last_edited_time = 1792524497640
+  is_enabled = true
+  randommode = false
+  randomgroup = 1
+  randomonlyfirsttime = false
+  layout_index = 2
+  [loading_requirement_container_meta:zaza-escala-2] = [groups:][instances:zaza-ancho-2;zaza-alto-2;]
+  [loading_requirement:fancymenu_loading_requirement_is_window_width_bigger_than][requirement_mode:if][req_id:zaza-ancho-2] = 1200
+  [loading_requirement:fancymenu_loading_requirement_is_window_height_bigger_than][requirement_mode:if][req_id:zaza-alto-2] = 640
+}
+
+customization {
+  action = setscale
+  scale = 2
+}

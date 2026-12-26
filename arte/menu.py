@@ -357,6 +357,37 @@ CADA = 8
 
 
 
+# Tamaño del menú según la ventana: (escala, más ancha que, más alta que).
+# Solo vale en el menú principal; al salir vuelve la escala de cada quien.
+ESCALAS = [(2, 1200, 640), (3, 1500, 900), (4, 2400, 1300), (6, 3700, 1950)]
+
+
+def escala(n, ancho, alto):
+    """Un diseño sin nada más que la escala; se suma al del menú."""
+    que = "fancymenu_loading_requirement_is_window_{}_bigger_than"
+    return f"""type = fancymenu_layout
+
+layout-meta {{
+  identifier = title_screen
+  render_custom_elements_behind_vanilla = false
+  last_edited_time = 1792524497640
+  is_enabled = true
+  randommode = false
+  randomgroup = 1
+  randomonlyfirsttime = false
+  layout_index = {n}
+  [loading_requirement_container_meta:zaza-escala-{n}] = [groups:][instances:zaza-ancho-{n};zaza-alto-{n};]
+  [loading_requirement:{que.format("width")}][requirement_mode:if][req_id:zaza-ancho-{n}] = {ancho}
+  [loading_requirement:{que.format("height")}][requirement_mode:if][req_id:zaza-alto-{n}] = {alto}
+}}
+
+customization {{
+  action = setscale
+  scale = {n}
+}}
+"""
+
+
 def diseno(zip_):
     t = zipfile.ZipFile(zip_).read("overrides/config/fancymenu/customization/tewst44.txt").decode()
     en = "/config/fancymenu/assets/"
@@ -378,6 +409,8 @@ def diseno(zip_):
     t = cambia(t, "[source:local]test2.jpg", image_path=f"[source:local]{en}zaza-fondo.apng\n"
                # El fijo se ve mientras carga el animado.
                f"  fallback_path = [source:local]{en}zaza-fondo.jpg")
+    # Se recorta en vez de estirarse cuando la ventana no es 16:9.
+    t = cambia(t, "action = backgroundoptions", keepaspectratio="true")
     t = cambia(t, "[source:local]bossespng.png", source=f"[source:local]{en}zaza-logo.png", **lugar(LOGO))
     frases = '{"placeholder":"randomtext","values":{"source":"%szaza-frases.txt","interval":"%d"}}' % (en, CADA)
     t = cambia(t, "source = Defeat them all.", source=frases, rotation=f"{GIRO}.0", scale="1.2", **lugar(FRASE))
@@ -452,6 +485,9 @@ if __name__ == "__main__":
             i.save(SAL / f"{n}.png", optimize=True)
     van = {f: f"config/fancymenu/assets/zaza-{f}" for f in ["fondo.jpg", "fondo.apng", "logo.png", "frases.txt", *(f"{n}{extension(i)}" for n, i in B.items())]}
     van["menu.txt"] = "config/fancymenu/customization/tewst44.txt"
+    for n, ancho, alto in ESCALAS:
+        van[f"escala-{n}.txt"] = f"config/fancymenu/customization/zaza-escala-{n}.txt"
+        (SAL / f"escala-{n}.txt").write_text(escala(n, ancho, alto), encoding="utf-8", newline="\n")
     (SAL / "archivos.json").write_text(json.dumps(van, indent=2) + "\n")
     if a.modpack:
         (SAL / "menu.txt").write_text(diseno(a.modpack), encoding="utf-8", newline="\n")

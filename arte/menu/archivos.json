@@ -13,5 +13,9 @@
   "abre-encima.png": "config/fancymenu/assets/zaza-abre-encima.png",
   "cierra.png": "config/fancymenu/assets/zaza-cierra.png",
   "cierra-encima.png": "config/fancymenu/assets/zaza-cierra-encima.png",
-  "menu.txt": "config/fancymenu/customization/tewst44.txt"
+  "menu.txt": "config/fancymenu/customization/tewst44.txt",
+  "escala-2.txt": "config/fancymenu/customization/zaza-escala-2.txt",
+  "escala-3.txt": "config/fancymenu/customization/zaza-escala-3.txt",
+  "escala-4.txt": "config/fancymenu/customization/zaza-escala-4.txt",
+  "escala-6.txt": "config/fancymenu/customization/zaza-escala-6.txt"
 }
