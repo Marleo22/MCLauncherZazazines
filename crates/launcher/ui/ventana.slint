@@ -3,7 +3,7 @@ import "fuentes/Rubik-Medium.ttf";
 import "fuentes/Rubik-SemiBold.ttf";
 import "fuentes/Rubik-Bold.ttf";
 import "fuentes/Silkscreen-Bold.ttf";
-import { AboutSlint, Palette, ScrollView } from "std-widgets.slint";
+import { Palette, ScrollView } from "std-widgets.slint";
 
 // Los mismos colores que en Figma.
 global C {
@@ -180,6 +180,7 @@ export component Ventana inherits Window {
     in property <Estado> estado: Estado.revisando;
     in property <string> mensaje: "Buscando actualizaciones";
     in property <string> version;
+    in property <string> version-launcher;
     in property <string> boton-error: "Reintentar";
     in property <string> etapa;
     in property <string> cuanto;
@@ -363,7 +364,7 @@ export component Ventana inherits Window {
                 alignment: start; spacing: 12px;
                 Boton { texto: "Reparar archivos del juego"; activo: !root.ocupado; pulsado => { root.pantalla = 0; root.reparar(); } }
             }
-            HorizontalLayout { alignment: start; AboutSlint { width: 120px; height: 60px; } }
+            T { text: "Zazalauncher " + root.version-launcher; font-size: 13px; color: C.suave; }
         }
     }
 

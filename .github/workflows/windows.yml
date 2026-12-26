@@ -2,7 +2,7 @@ name: Windows
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   compilar:
     runs-on: windows-latest
@@ -15,6 +15,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked
       - run: cargo build --locked --release -p zazalauncher -p zaza-publicar
+      - name: Revisar que lleve la clave pública
+        shell: pwsh
+        run: |
+          $clave = (Get-Content configuracion.json | ConvertFrom-Json).clave_publica
+          $exe = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("target/release/zazalauncher.exe"))
+          if (-not $clave -or -not $exe.Contains($clave)) { throw "El .exe no lleva la clave pública" }
       - name: Abrir el launcher y sacar una captura
         shell: powershell
         run: |
@@ -34,3 +40,13 @@ jobs:
             target/release/zazalauncher.exe
             target/release/zaza-publicar.exe
             captura.png
+      # Versión de prueba: al ser pre-release no reemplaza la lista de mods, que
+      # el launcher busca en la Release más reciente.
+      - name: Poner el .exe de prueba para descargar
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp target/release/zazalauncher.exe Zazalauncher.exe
+          gh release view launcher-prueba >/dev/null 2>&1 || gh release create launcher-prueba --prerelease --latest=false --title "Launcher de prueba" --notes "Todavía en pruebas."
+          gh release upload launcher-prueba Zazalauncher.exe target/release/zaza-publicar.exe --clobber

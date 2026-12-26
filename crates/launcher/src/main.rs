@@ -42,6 +42,7 @@ struct Todo {
 
 fn main() -> Result<()> {
     let ventana = Ventana::new()?;
+    ventana.set_version_launcher(env!("CARGO_PKG_VERSION").into());
     let r = prepara(&ventana);
     // El candado vive mientras el launcher esté abierto.
     let _candado = match r {

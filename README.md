@@ -42,4 +42,8 @@ cargo test
 cargo build --release -p zazalauncher
 ```
 
-La ventana usa [Slint](https://slint.dev). Las fuentes Rubik y Silkscreen tienen licencia OFL, incluida en su carpeta.
+La ventana está hecha con Slint:
+
+[![Hecho con Slint](docs/hecho-con-slint.svg)](https://slint.dev)
+
+La licencia de Slint pide mostrar ese logo aquí o dentro del launcher; no lo quites. Las fuentes Rubik y Silkscreen tienen licencia OFL, incluida en su carpeta.
