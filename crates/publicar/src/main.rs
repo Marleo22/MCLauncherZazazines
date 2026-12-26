@@ -2,6 +2,10 @@
 //!
 //!   zaza-publicar clave
 //!   zaza-publicar arma <paquete.json> <carpeta del juego> <salida>
+//!   zaza-publicar cambia <lista actual> <salida> [--propio jar] [--pon jar]
+//!                        [--quita mods/doki-*.jar] [--novedad "26 dic|Título|Texto"]
+//!
+//! `cambia` parte de la lista ya publicada: no necesita el modpack completo.
 
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
@@ -10,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use zaza_nucleo::{
-    descarga::{hex, huella},
+    descarga::{hex, huella, Red},
     firma,
     instalar::Sobre,
     manifiesto::{Archivo, Manifiesto, Novedad, Origen, Remoto, FORMATO},
@@ -58,7 +62,8 @@ fn main() -> Result<()> {
     match a.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["clave"] => clave(),
         ["arma", p, j, s] => arma(Path::new(p), Path::new(j), Path::new(s)),
-        _ => bail!("Uso:\n  zaza-publicar clave\n  zaza-publicar arma <paquete.json> <carpeta del juego> <salida>"),
+        ["cambia", l, s, resto @ ..] => cambia(Path::new(l), Path::new(s), Cambios::lee(resto)?),
+        _ => bail!("Uso:\n  zaza-publicar clave\n  zaza-publicar arma <paquete.json> <carpeta del juego> <salida>\n  zaza-publicar cambia <lista> <salida> [--propio jar] [--pon jar] [--quita ruta] [--novedad \"fecha|título|texto\"]"),
     }
 }
 
@@ -206,16 +211,140 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
     Ok(())
 }
 
+#[derive(Default)]
+struct Cambios {
+    propios: Vec<PathBuf>,
+    pon: Vec<PathBuf>,
+    quita: Vec<String>,
+    novedades: Vec<Novedad>,
+}
+
+impl Cambios {
+    fn lee(a: &[&str]) -> Result<Self> {
+        let mut c = Self::default();
+        for par in a.chunks(2) {
+            let [que, valor] = par else { bail!("A {} le falta su valor.", par[0]) };
+            match *que {
+                "--propio" => c.propios.push(valor.into()),
+                "--pon" => c.pon.push(valor.into()),
+                "--quita" => c.quita.push(valor.to_string()),
+                "--novedad" => {
+                    let v: Vec<&str> = valor.splitn(3, '|').map(str::trim).collect();
+                    let [fecha, titulo, texto] = v[..] else { bail!("La novedad va así: fecha|título|texto") };
+                    c.novedades.push(Novedad { fecha: fecha.into(), titulo: titulo.into(), texto: texto.into() });
+                }
+                _ => bail!("No conozco {que}"),
+            }
+        }
+        if c.propios.is_empty() && c.pon.is_empty() && c.quita.is_empty() && c.novedades.is_empty() {
+            bail!("No hay nada que cambiar.");
+        }
+        Ok(c)
+    }
+}
+
+/// Donde quedan los archivos propios: siempre en la Release más reciente.
+const PROPIOS: &str = "https://github.com/Marleo22/MCLauncherZazazines/releases/latest/download/";
+
+fn cambia(lista: &Path, salida: &Path, c: Cambios) -> Result<()> {
+    let privada = fs::read_to_string(CLAVE).context("Falta zaza.privada en esta carpeta")?;
+    if salida.exists() && fs::read_dir(salida)?.next().is_some() {
+        bail!("La carpeta de salida no está vacía: {}", salida.display());
+    }
+    let s: Sobre = serde_json::from_slice(&fs::read(lista)?).context("No pude leer la lista actual")?;
+    // Solo se parte de una lista nuestra; de paso comprueba que la clave es la buena.
+    firma::verifica(&firma::publica_de(&privada)?, s.datos.as_bytes(), &s.firma)
+        .context("La lista actual no está firmada con esta zaza.privada")?;
+    let mut m = Manifiesto::lee(s.datos.as_bytes())?;
+
+    for q in &c.quita {
+        let son: Vec<String> =
+            m.archivos.iter().filter(|a| coincide(q, &a.ruta)).map(|a| a.ruta.clone()).collect();
+        match &son[..] {
+            [una] => {
+                println!("- {una}");
+                m.archivos.retain(|a| a.ruta != *una);
+            }
+            [] => bail!("{q} no está en la lista."),
+            _ => bail!("{q} coincide con varios: {}", son.join(", ")),
+        }
+    }
+
+    let mut propios = HashMap::new();
+    for (jar, propio) in c.propios.iter().map(|p| (p, true)).chain(c.pon.iter().map(|p| (p, false))) {
+        let nombre = jar.file_name().and_then(|n| n.to_str()).context("Nombre de archivo no válido")?;
+        if !nombre.ends_with(".jar") {
+            bail!("{nombre} no es un .jar");
+        }
+        let ruta = format!("mods/{nombre}");
+        let sha256 = huella(jar)?;
+        let origen = if propio {
+            propios.insert(sha256.clone(), jar.clone());
+            Origen::Url(format!("{PROPIOS}{sha256}"))
+        } else {
+            let sha1 = hex(&Sha1::digest(fs::read(jar)?));
+            match busca_modrinth(vec![&sha1])?.remove(&sha1) {
+                Some(u) => Origen::Url(u),
+                None => busca_curseforge(&[nombre.to_string()], jar.parent().unwrap_or(Path::new("")))?
+                    .remove(nombre)
+                    .with_context(|| format!("{nombre} no está en Modrinth ni en CurseForge. Si es nuestro, usa --propio."))?,
+            }
+        };
+        let a_mano = if matches!(origen, Origen::Pagina(_)) { "  (se baja a mano)" } else { "" };
+        println!("+ {ruta}{a_mano}");
+        // Mismo nombre: reemplaza al anterior.
+        m.archivos.retain(|a| !a.ruta.eq_ignore_ascii_case(&ruta));
+        m.archivos.push(Archivo { ruta, sha256, tamano: fs::metadata(jar)?.len(), origen, solo_si_falta: false });
+    }
+    m.archivos.sort_by(|a, b| a.ruta.cmp(&b.ruta));
+    if !c.novedades.is_empty() {
+        let viejas = std::mem::take(&mut m.novedades);
+        m.novedades = c.novedades.into_iter().chain(viejas).take(3).collect();
+    }
+    // Nunca menor que el actual, aunque el reloj de esta PC esté mal: el
+    // launcher rechaza las listas viejas.
+    let ahora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+    m.numero = ahora.max(m.numero + 1);
+    m.revisa()?;
+
+    fs::create_dir_all(salida)?;
+    // Los propios viven en la última Release: los que siguen se vuelven a subir.
+    let red = Red::default();
+    for a in &m.archivos {
+        let Origen::Url(u) = &a.origen else { continue };
+        if !u.starts_with(PROPIOS) {
+            continue;
+        }
+        let destino = salida.join(&a.sha256);
+        match propios.get(&a.sha256) {
+            Some(jar) => fs::write(&destino, fs::read(jar)?)?,
+            None => fs::write(&destino, red.trae(u, a.tamano + 1)?)?,
+        }
+        if huella(&destino)? != a.sha256 {
+            bail!("{} llegó dañado.", a.ruta);
+        }
+    }
+    let datos = serde_json::to_string(&m)?;
+    let firma = firma::firma(&privada, datos.as_bytes())?;
+    fs::write(salida.join("actualizacion.json"), serde_json::to_vec(&Sobre { datos, firma })?)?;
+    println!("Lista: {} archivos.", m.archivos.len());
+    Ok(())
+}
+
+/// Un solo `*`, que no cruza carpetas.
+fn coincide(patron: &str, ruta: &str) -> bool {
+    match patron.split_once('*') {
+        None => patron == ruta,
+        Some((a, b)) => ruta.strip_prefix(a).and_then(|r| r.strip_suffix(b)).is_some_and(|v| !v.contains('/')),
+    }
+}
+
 /// `mods/doki-*.jar` vale para cualquier versión, pero solo puede haber una:
 /// con dos del mismo mod, Forge no abre.
 fn abre_comodines(fuentes: &mut BTreeMap<String, Fuente>, rutas: &[String]) -> Result<()> {
     let claves: Vec<String> = fuentes.keys().filter(|k| k.contains('*')).cloned().collect();
     for k in claves {
-        let (antes, despues) = k.split_once('*').unwrap();
-        let son: Vec<&String> = rutas
-            .iter()
-            .filter(|r| r.strip_prefix(antes).and_then(|r| r.strip_suffix(despues)).is_some_and(|v| !v.contains('/')))
-            .collect();
+        let son: Vec<&String> = rutas.iter().filter(|r| coincide(&k, r)).collect();
         match son[..] {
             [una] => {
                 let f = fuentes.remove(&k).unwrap();
@@ -365,6 +494,17 @@ fn busca_curseforge(rutas: &[String], juego: &Path) -> Result<HashMap<String, Or
 
 #[cfg(test)]
 mod pruebas {
+    /// Prepara la prueba de publicar.ps1: la lista real, con la clave de prueba.
+    #[test]
+    #[ignore]
+    fn vuelve_a_firmar() {
+        use super::*;
+        let casa = PathBuf::from(std::env::var("ZAZA_CASA").unwrap());
+        let s: Sobre = serde_json::from_slice(&fs::read(std::env::var("ZAZA_REAL").unwrap()).unwrap()).unwrap();
+        let firma = firma::firma(&fs::read_to_string(casa.join(CLAVE)).unwrap(), s.datos.as_bytes()).unwrap();
+        fs::write(casa.join("lista.json"), serde_json::to_vec(&Sobre { datos: s.datos, firma }).unwrap()).unwrap();
+    }
+
     #[test]
     fn comodin_acepta_una_sola_version() {
         use super::*;

@@ -1,16 +1,12 @@
 # Pasa el launcher ya probado a la Release que usan los amigos. No compila nada:
-# copia el mismo archivo.
+# copia el mismo archivo. `publicar.ps1` lo pasa después de una lista a otra.
 name: Launcher para amigos
 on:
   workflow_dispatch:
-  # Cada lista nueva de mods recibe el launcher sola.
-  release:
-    types: [published]
 permissions:
   contents: write
 jobs:
   publicar:
-    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
