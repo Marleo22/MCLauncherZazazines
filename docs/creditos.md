@@ -9,6 +9,7 @@ These mods belong to their authors. The launcher downloads them unmodified, with
 | Exo Mechs | moyan | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/exo-mechs) | Permiso del autor, diciembre de 2026 |
 | Amethyst Crab Summoning | Flurken | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/ameythst-crab-summoning-l-enders-cataclysm-addon) | Permiso del autor, diciembre de 2026 |
 | Armor HUD Durability Bars | sdfffdddfff | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/armor-hud-durability-bars) | Permiso del autor, diciembre de 2026. El archivo declara MIT |
+| My Bossfight Music | FloopaPlay | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/my-bossfight-music) | Permiso del autor, diciembre de 2026 |
 | FRB Floral Rite Bloom Curios | koizumi_momo | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/frb-floral-rite-bloom-curios) | El archivo declara MIT |
 | Portable Wardrobes | Glubaz | [CurseForge](https://www.curseforge.com/minecraft/mc-mods/portable-wardrobes-easy-armor-swap) | El archivo declara MIT |
 
