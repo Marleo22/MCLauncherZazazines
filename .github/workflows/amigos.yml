@@ -1,12 +1,16 @@
 # Pasa el launcher ya probado a la Release que usan los amigos. No compila nada:
-# copia el mismo archivo. Hay que correrlo otra vez al crear otra lista de mods.
+# copia el mismo archivo.
 name: Launcher para amigos
 on:
   workflow_dispatch:
+  # Cada lista nueva de mods recibe el launcher sola.
+  release:
+    types: [published]
 permissions:
   contents: write
 jobs:
   publicar:
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:

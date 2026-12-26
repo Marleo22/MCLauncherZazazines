@@ -99,6 +99,8 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
     let mut hallados = vec![];
     junta(juego, juego, &mut hallados)?;
     hallados.sort();
+    let nombres: Vec<String> = hallados.iter().map(|h| h.to_string_lossy().replace('\\', "/")).collect();
+    abre_comodines(&mut p.fuentes, &nombres)?;
 
     let mut sha1s = HashMap::new();
     let mut rutas = vec![];
@@ -201,6 +203,28 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
         println!("Quedan {} para bajar a mano:\n  {}", a_mano.len(), a_mano.join("\n  "));
     }
     println!("Lista: {} archivos. Sube todo lo que hay en {}", m.archivos.len(), salida.display());
+    Ok(())
+}
+
+/// `mods/doki-*.jar` vale para cualquier versión, pero solo puede haber una:
+/// con dos del mismo mod, Forge no abre.
+fn abre_comodines(fuentes: &mut BTreeMap<String, Fuente>, rutas: &[String]) -> Result<()> {
+    let claves: Vec<String> = fuentes.keys().filter(|k| k.contains('*')).cloned().collect();
+    for k in claves {
+        let (antes, despues) = k.split_once('*').unwrap();
+        let son: Vec<&String> = rutas
+            .iter()
+            .filter(|r| r.strip_prefix(antes).and_then(|r| r.strip_suffix(despues)).is_some_and(|v| !v.contains('/')))
+            .collect();
+        match son[..] {
+            [una] => {
+                let f = fuentes.remove(&k).unwrap();
+                fuentes.insert(una.clone(), f);
+            }
+            [] => bail!("Falta {k} en la carpeta."),
+            _ => bail!("Hay más de un archivo para {k}. Deja solo el nuevo: {son:?}"),
+        }
+    }
     Ok(())
 }
 
@@ -341,6 +365,18 @@ fn busca_curseforge(rutas: &[String], juego: &Path) -> Result<HashMap<String, Or
 
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn comodin_acepta_una_sola_version() {
+        use super::*;
+        let f = || BTreeMap::from([("mods/doki-*.jar".to_string(), Fuente::Propio)]);
+        let r = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut m = f();
+        abre_comodines(&mut m, &r(&["mods/a.jar", "mods/doki-1.6.0.jar", "mods/viejos/doki-1.4.0.jar"])).unwrap();
+        assert!(m.len() == 1 && m.contains_key("mods/doki-1.6.0.jar"));
+        assert!(abre_comodines(&mut f(), &r(&["mods/a.jar"])).is_err());
+        assert!(abre_comodines(&mut f(), &r(&["mods/doki-1.5.0.jar", "mods/doki-1.6.0.jar"])).is_err());
+    }
+
     #[test]
     fn huella_como_la_de_curseforge() {
         // Valores de murmur2 con semilla 1, calculados aparte.

@@ -21,6 +21,26 @@ jobs:
           $clave = (Get-Content configuracion.json | ConvertFrom-Json).clave_publica
           $exe = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("target/release/zazalauncher.exe"))
           if (-not $clave -or -not $exe.Contains($clave)) { throw "El .exe no lleva la clave pública" }
+      - name: Probar el cambio de Doki
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $t = "$env:RUNNER_TEMP\doki prueba"; mkdir "$t\casa", "$t\juego\mods", "$t\bajadas" | Out-Null
+          $p = Get-Content -Raw -Encoding UTF8 paquete/paquete.json | ConvertFrom-Json
+          $p.fuentes = @{ 'mods/doki-*.jar' = 'propio' }
+          [IO.File]::WriteAllText("$t\casa\paquete.json", ($p | ConvertTo-Json -Depth 9))
+          copy target/release/zaza-publicar.exe "$t\casa"
+          pushd "$t\casa"; .\zaza-publicar.exe clave | Out-Null; popd
+          Set-Content "$t\juego\mods\doki-1.0.0.jar" viejo; Set-Content "$t\bajadas\doki-2.0.0 (1).jar" nuevo
+          $s = [scriptblock]::Create((Get-Content -Raw -Encoding UTF8 publicar-doki.ps1))
+          & $s -Casa "$t\casa" -Juego "$t\juego" -Descargas "$t\bajadas" -Prueba
+          if ((dir "$t\juego\mods").Name -ne 'doki-2.0.0.jar') { throw 'No cambió Doki' }
+          if ((dir "$t\casa\salida-*\*").Count -ne 2) { throw 'Salida incompleta' }
+          # Si falla, el Doki anterior vuelve a su lugar.
+          Start-Sleep 1; Set-Content "$t\casa\paquete.json" '{}'; Set-Content "$t\bajadas\doki-3.0.0.jar" otro
+          try { & $s -Casa "$t\casa" -Juego "$t\juego" -Descargas "$t\bajadas" -Prueba; $mal = $true } catch { $mal = $false }
+          if ($mal -or (dir "$t\juego\mods").Name -ne 'doki-2.0.0.jar') { throw 'No regresó el anterior' }
+          $global:LASTEXITCODE = 0
       - name: Abrir el launcher y sacar una captura
         shell: powershell
         run: |

@@ -40,6 +40,8 @@ Guarda `zaza.privada` en la carpeta actual y muestra la clave pública, que va e
 
 3. Sube todo lo que quedó en `salida` a una Release nueva.
 
+Si solo cambió Doki, `publicar-doki.ps1` hace los pasos 1 y 2 con el `doki-*.jar` más nuevo de Descargas.
+
 Con una clave de la API de CurseForge en la variable `CURSEFORGE_API_KEY`, los mods de CurseForge también se bajan solos. La clave se usa solo en este paso y no va dentro del launcher. Se pide en [console.curseforge.com](https://console.curseforge.com).
 
 Se publica desde la instalación de un jugador, no desde el servidor: el servidor no tiene los mods de gráficos ni de interfaz.
