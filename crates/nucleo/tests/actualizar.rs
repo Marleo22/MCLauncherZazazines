@@ -394,3 +394,15 @@ fn la_primera_vez_trae_lo_del_jugador() {
     t.corre(false).unwrap();
     assert!(t.lee("config/x/a.toml").is_none());
 }
+
+#[test]
+fn pagina_de_curseforge_que_baja_sola() {
+    let f = zaza_nucleo::sincroniza::pagina_que_baja;
+    assert_eq!(
+        f("https://www.curseforge.com/minecraft/mc-mods/exo-mechs/files/9297091"),
+        "https://www.curseforge.com/minecraft/mc-mods/exo-mechs/download/9297091"
+    );
+    for u in ["https://www.curseforge.com/minecraft/modpacks/bosses-world", "https://otro.com/a/files/9"] {
+        assert_eq!(f(u), u);
+    }
+}

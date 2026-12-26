@@ -21,7 +21,7 @@ global C {
 
 export enum Estado { revisando, pendiente, listo, trabajando, abriendo, faltan, error }
 export enum Animo { nada, corre, come, cae, duerme }
-export struct Falta { nombre: string, pagina: string }
+export struct Falta { nombre: string, pagina: string, listo: bool, ahora: bool }
 export struct Noticia { titulo: string, texto: string, fecha: string }
 
 component T inherits Text {
@@ -229,6 +229,8 @@ export component Ventana inherits Window {
     in property <float> avance;
     in property <Animo> animo;
     in property <[Falta]> faltan;
+    in property <int> por-bajar;
+    in property <bool> guiando;
     in property <[Noticia]> novedades;
     in property <int> memoria: 6;
     in property <int> memoria-tope: 10;
@@ -284,7 +286,7 @@ export component Ventana inherits Window {
                     texto: root.estado == Estado.revisando ? "Revisando" :
                         root.estado == Estado.abriendo ? "Abriendo" :
                         root.estado == Estado.listo ? "Jugar" :
-                        root.estado == Estado.faltan ? (root.faltan.length == 1 ? "Ya lo bajé" : "Ya los bajé") :
+                        root.estado == Estado.faltan ? (root.guiando ? "Abrir otra vez" : root.por-bajar == 1 ? "Bajar el que falta" : "Bajar los " + root.por-bajar) :
                         root.estado == Estado.error ? root.boton-error : "Actualizar y jugar";
                     pulsado => { root.principal(); }
                 }
@@ -310,15 +312,17 @@ export component Ventana inherits Window {
             border-radius: 6px;
             VerticalLayout {
                 padding: 16px; spacing: 10px;
-                T { text: root.faltan.length == 1 ? "Baja este mod y déjalo en Descargas" : "Baja estos " + root.faltan.length + " mods y déjalos en Descargas"; font-weight: 700; font-size: 17px; }
+                T { text: "Mods de su página: " + (root.faltan.length - root.por-bajar) + " de " + root.faltan.length + " listos"; font-weight: 700; font-size: 17px; }
                 ScrollView {
                     vertical-stretch: 1;
                     VerticalLayout {
                         alignment: start; spacing: 6px; padding-right: 14px;
                         for f in root.faltan: HorizontalLayout {
                             spacing: 12px;
-                            T { text: f.nombre; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                            Boton { horizontal-stretch: 0; width: 130px; texto: "Abrir página"; pulsado => { root.abrir(f.pagina); } }
+                            height: 42px;
+                            T { text: f.nombre; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; color: f.listo ? C.suave : C.texto; font-weight: f.ahora ? 600 : 400; }
+                            if f.listo || f.ahora: T { text: f.listo ? "Listo" : "Esperando"; color: f.listo ? C.verde : C.cian; font-weight: 600; vertical-alignment: center; }
+                            if !f.listo: Boton { horizontal-stretch: 0; width: 130px; texto: "Abrir página"; pulsado => { root.abrir(f.pagina); } }
                         }
                     }
                 }

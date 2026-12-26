@@ -3,14 +3,14 @@
 use anyhow::Result;
 use serde::Deserialize;
 use slint::{winit_030::WinitWindowAccessor, ComponentHandle, ModelRc, VecModel};
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use zaza_nucleo::{
     ajustes::{consejo, memoria_total_gb, recomendada, tope, Ajustes, MEMORIA_MIN},
     descarga::Red,
     instalar::{Aviso, Etapa, Fin, Motor},
-    manifiesto::{Manifiesto, Origen},
+    manifiesto::{Archivo, Manifiesto, Origen},
     oficial, sincroniza, Rutas,
 };
 
@@ -38,6 +38,10 @@ struct Todo {
     alto: AtomicBool,
     ocupado: AtomicBool,
     ventana: slint::Weak<Ventana>,
+    /// El jugador ya tocó "Bajar los N": las páginas se abren una tras otra.
+    guiando: AtomicBool,
+    /// Cambia para que el vigilante anterior termine.
+    vigia: AtomicUsize,
 }
 
 fn main() -> Result<()> {
@@ -107,6 +111,8 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
         alto: AtomicBool::new(false),
         ocupado: AtomicBool::new(false),
         ventana: d,
+        guiando: AtomicBool::new(false),
+        vigia: AtomicUsize::new(0),
     });
     let guardados = t.ajustes.lock().unwrap().clone();
     pinta_borrador(v, &t, guardados);
@@ -117,6 +123,8 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
             let Some(v) = t.ventana.upgrade() else { return };
             match (v.get_estado(), t.lista.lock().unwrap().is_some()) {
                 (Estado::Listo, _) => juega(&t),
+                // El vigilante abre la página en su próxima vuelta.
+                (Estado::Faltan, _) => t.guiando.store(true, Relaxed),
                 (_, true) => actualiza(&t, false),
                 _ => revisa(&t),
             }
@@ -358,6 +366,7 @@ impl Aviso for Pantalla {
 }
 
 fn actualiza(t: &Arc<Todo>, reparar: bool) {
+    t.vigia.fetch_add(1, Relaxed);
     if let Some(v) = t.ventana.upgrade() {
         v.set_estado(Estado::Trabajando);
         v.set_avance(0.0);
@@ -388,25 +397,79 @@ fn actualiza(t: &Arc<Todo>, reparar: bool) {
                 }
             }
             Fin::Faltan(f) => {
-                let f: Vec<Falta> = f
-                    .iter()
-                    .map(|a| {
-                        let (Origen::Pagina(p) | Origen::Url(p)) = &a.origen;
-                        Falta {
-                            nombre: a.ruta.rsplit('/').next().unwrap_or("").into(),
-                            pagina: p.as_str().into(),
-                        }
-                    })
-                    .collect();
+                pinta_faltan(t, &f, &f, None);
                 pinta(t, move |v| {
-                    v.set_mensaje("Lo demás ya bajó. Estos mods solo se pueden bajar desde su página.".into());
-                    v.set_faltan(ModelRc::new(VecModel::from(f)));
+                    v.set_mensaje("Los autores de estos mods piden bajarlos desde su página. Toca el botón y se abren uno por uno.".into());
                     v.set_animo(Animo::Nada);
                     v.set_estado(Estado::Faltan);
                 });
+                vigila(t, f);
             }
         }
         Ok(())
+    });
+}
+
+fn pagina(a: &Archivo) -> &str {
+    let (Origen::Pagina(p) | Origen::Url(p)) = &a.origen;
+    p
+}
+
+fn pinta_faltan(t: &Arc<Todo>, todos: &[Archivo], quedan: &[Archivo], ahora: Option<&Archivo>) {
+    let f: Vec<Falta> = todos
+        .iter()
+        .map(|a| Falta {
+            nombre: a.ruta.rsplit('/').next().unwrap_or("").into(),
+            pagina: pagina(a).into(),
+            listo: !quedan.contains(a),
+            ahora: ahora == Some(a),
+        })
+        .collect();
+    let (n, guiando) = (quedan.len() as i32, ahora.is_some());
+    pinta(t, move |v| {
+        v.set_faltan(ModelRc::new(VecModel::from(f)));
+        v.set_por_bajar(n);
+        v.set_guiando(guiando);
+    });
+}
+
+/// Espera a que los mods lleguen a Descargas. Abre la página del siguiente
+/// solo cuando llegó el anterior, y al tenerlos todos sigue sin preguntar.
+fn vigila(t: &Arc<Todo>, todos: Vec<Archivo>) {
+    let turno = t.vigia.fetch_add(1, Relaxed) + 1;
+    t.guiando.store(false, Relaxed);
+    let t = t.clone();
+    std::thread::spawn(move || {
+        let mut quedan = todos.clone();
+        let mut ahora: Option<Archivo> = None;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            if t.vigia.load(Relaxed) != turno {
+                return;
+            }
+            let siguen = sincroniza::sin_llegar(&quedan, &t.motor.carpetas);
+            let llego = siguen.len() != quedan.len();
+            quedan = siguen;
+            let Some(primero) = quedan.first() else {
+                pinta_faltan(&t, &todos, &quedan, None);
+                let u = t.clone();
+                pinta(&t, move |_| actualiza(&u, false));
+                return;
+            };
+            let toco = t.guiando.swap(false, Relaxed);
+            let acabo = ahora.as_ref().is_some_and(|a| !quedan.contains(a));
+            if toco || acabo {
+                let a = ahora.take().filter(|a| quedan.contains(a)).unwrap_or(primero.clone());
+                let _ = open::that_detached(sincroniza::pagina_que_baja(pagina(&a)));
+                pinta(&t, |v| {
+                    v.set_mensaje("Se abrió en tu navegador. Déjalo bajar: al terminar se abre el siguiente.".into())
+                });
+                ahora = Some(a);
+            }
+            if toco || acabo || llego {
+                pinta_faltan(&t, &todos, &quedan, ahora.as_ref());
+            }
+        }
     });
 }
 

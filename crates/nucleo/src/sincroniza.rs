@@ -93,6 +93,10 @@ pub fn planea(m: &Manifiesto, r: &Rutas, profundo: bool) -> Result<Plan> {
 pub fn carpetas_de_la_pc() -> Vec<PathBuf> {
     let Ok(casa) = crate::casa() else { return vec![] };
     let mut v = vec![casa.join("Downloads"), casa.join("Descargas")];
+    // Windows deja mover Descargas a otro disco.
+    if let Some(d) = dirs::download_dir().filter(|d| !v.contains(d)) {
+        v.push(d);
+    }
     for inst in ["curseforge/minecraft/Instances", "Documents/curseforge/minecraft/Instances"] {
         if let Ok(d) = fs::read_dir(casa.join(inst)) {
             v.extend(d.flatten().map(|x| x.path().join("mods")));
@@ -111,6 +115,30 @@ fn por_tamano(carpetas: &[PathBuf]) -> HashMap<u64, Vec<PathBuf>> {
         }
     }
     h
+}
+
+/// De los que se bajan a mano, cuáles todavía no están en la PC.
+pub fn sin_llegar(faltan: &[Archivo], carpetas: &[PathBuf]) -> Vec<Archivo> {
+    let locales = por_tamano(carpetas);
+    let esta = |a: &&Archivo| {
+        let mut c = locales.get(&a.tamano).into_iter().flatten();
+        !c.any(|c| huella(c).is_ok_and(|h| h == a.sha256))
+    };
+    faltan.iter().filter(esta).cloned().collect()
+}
+
+/// La página de CurseForge que empieza la descarga sola.
+pub fn pagina_que_baja(u: &str) -> String {
+    match u.split_once("/files/") {
+        Some((mod_, id))
+            if mod_.starts_with("https://www.curseforge.com/")
+                && !id.is_empty()
+                && id.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            format!("{mod_}/download/{id}")
+        }
+        _ => u.to_string(),
+    }
 }
 
 /// Deja todo lo que falta en `descargas/`. Devuelve los que el jugador tiene
