@@ -143,6 +143,7 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
             let Some(v) = t.ventana.upgrade() else { return };
             match (v.get_estado(), t.lista.lock().unwrap().is_some()) {
                 (Estado::Listo, _) => juega(&t),
+                (Estado::Launcher, _) => renueva(&t),
                 // El vigilante abre la página en su próxima vuelta.
                 (Estado::Faltan, _) => t.guiando.store(true, Relaxed),
                 (_, true) => actualiza(&t, false),
@@ -323,79 +324,95 @@ fn revisa(t: &Arc<Todo>) {
     }
     trabaja(t, |t| {
         let (m, en_linea) = t.motor.consulta()?;
-        let mut aparte = String::new();
-        if en_linea {
-            match renueva(t, &m) {
-                Ok(true) => return Ok(()),
-                Ok(false) => {}
-                // Con el launcher de antes se puede jugar igual.
-                Err(e) => aparte = format!(" No pude actualizar el launcher: {e:#}"),
-            }
-        }
-        let (listo, bytes) = t.motor.al_dia(&m)?;
-        let nuevo = sincroniza::Estado::lee(&t.motor.rutas).version.is_empty();
-        let mensaje = match (listo, en_linea) {
-            (true, true) => "Todo al día. ¡A jugar!".to_string(),
-            (true, false) => "Sin conexión con las actualizaciones. Puedes jugar con lo que tienes.".into(),
-            (false, _) if nuevo => format!("Primera vez: se prepara todo el juego, {} de mods.", megas(bytes)),
-            (false, _) if bytes == 0 => "Hay un cambio pequeño por aplicar.".into(),
-            _ => format!("Hay una actualización de {}. Solo se baja lo que cambió.", megas(bytes)),
-        };
-        let mensaje = mensaje + &aparte;
-        let version = format!("{}, Minecraft {} con Forge", m.version, m.minecraft);
-        let nov: Vec<Noticia> = m
-            .novedades
-            .iter()
-            .take(3)
-            .map(|n| Noticia {
-                titulo: n.titulo.as_str().into(),
-                texto: n.texto.as_str().into(),
-                fecha: n.fecha.as_str().into(),
-            })
-            .collect();
-        *t.lista.lock().unwrap() = Some(m);
-        // Abrieron el launcher otra vez con el juego puesto.
-        let jugando = listo && !oficial::Procesos::default().mira(&t.motor.rutas.juego()).juego.is_empty();
-        if jugando {
-            acompana(t, vec![]);
-        }
-        pinta(t, move |v| {
-            v.set_mensaje(mensaje.into());
-            v.set_version(version.into());
-            v.set_novedades(ModelRc::new(VecModel::from(nov)));
-            v.set_estado(if jugando { Estado::Jugando } else if listo { Estado::Listo } else { Estado::Pendiente });
-        });
-        Ok(())
+        // Una vez por arranque: pase lo que pase, nunca se queda dando vueltas.
+        let cambiado = std::env::args().any(|a| a == CAMBIADO);
+        let hay = en_linea
+            && !cambiado
+            && std::env::current_exe().is_ok_and(|exe| propio::nuevo(&m, env!("CARGO_PKG_VERSION"), &exe).is_some());
+        ensena(t, m, en_linea, hay, if cambiado { "Launcher actualizado. " } else { "" })
     });
 }
 
-/// Si hay launcher nuevo, lo pone en lugar de este, lo abre y cierra este.
-fn renueva(t: &Arc<Todo>, m: &Manifiesto) -> Result<bool> {
-    // Una vez por arranque: pase lo que pase, nunca se queda dando vueltas.
-    if std::env::args().any(|a| a == CAMBIADO) {
-        return Ok(false);
+/// Dice cómo está el juego y qué toca hacer. Con `launcher`, primero se pide
+/// actualizar el launcher.
+fn ensena(t: &Arc<Todo>, m: Manifiesto, en_linea: bool, launcher: bool, antes: &str) -> Result<()> {
+    let (listo, bytes) = t.motor.al_dia(&m)?;
+    let nuevo = sincroniza::Estado::lee(&t.motor.rutas).version.is_empty();
+    let mensaje = match (listo, en_linea) {
+        (true, true) => "Todo al día. ¡A jugar!".to_string(),
+        (true, false) => "Sin conexión con las actualizaciones. Puedes jugar con lo que tienes.".into(),
+        (false, _) if nuevo => format!("Primera vez: se prepara todo el juego, {} de mods.", megas(bytes)),
+        (false, _) if bytes == 0 => "Hay un cambio pequeño por aplicar.".into(),
+        _ => format!("Hay una actualización de {}. Solo se baja lo que cambió.", megas(bytes)),
+    };
+    let mut mensaje = format!("{antes}{mensaje}");
+    let version = format!("{}, Minecraft {} con Forge", m.version, m.minecraft);
+    let nov: Vec<Noticia> = m
+        .novedades
+        .iter()
+        .take(3)
+        .map(|n| Noticia {
+            titulo: n.titulo.as_str().into(),
+            texto: n.texto.as_str().into(),
+            fecha: n.fecha.as_str().into(),
+        })
+        .collect();
+    *t.lista.lock().unwrap() = Some(m);
+    // Abrieron el launcher otra vez con el juego puesto.
+    let jugando = listo && !oficial::Procesos::default().mira(&t.motor.rutas.juego()).juego.is_empty();
+    if jugando {
+        acompana(t, vec![]);
     }
-    let exe = std::env::current_exe()?;
-    let Some(p) = propio::nuevo(m, env!("CARGO_PKG_VERSION"), &exe) else { return Ok(false) };
-    pinta(t, |v| {
-        v.set_mensaje("Poniendo el launcher nuevo. Se vuelve a abrir solo.".into());
+    let estado = if jugando {
+        Estado::Jugando
+    } else if launcher {
+        mensaje = "Hay un launcher nuevo. Actualízalo primero para jugar. Se cierra y se vuelve a abrir: es normal.".into();
+        Estado::Launcher
+    } else if listo {
+        Estado::Listo
+    } else {
+        Estado::Pendiente
+    };
+    pinta(t, move |v| {
+        v.set_mensaje(mensaje.into());
+        v.set_version(version.into());
+        v.set_novedades(ModelRc::new(VecModel::from(nov)));
+        v.set_estado(estado);
+    });
+    Ok(())
+}
+
+/// Pone el launcher nuevo en lugar de este, lo abre y cierra este.
+fn renueva(t: &Arc<Todo>) {
+    if let Some(v) = t.ventana.upgrade() {
+        v.set_estado(Estado::Cambiando);
         v.set_avance(0.0);
         v.set_animo(Animo::Corre);
-    });
-    let (hecho, total) = (AtomicI64::new(0), p.remoto.tamano.max(1) as f32);
-    let r = propio::cambia(p, &exe, &t.motor.rutas, &t.motor.red, &|n| {
-        let f = (hecho.fetch_add(n, Relaxed) + n) as f32 / total;
-        pinta(t, move |v| v.set_avance(f.clamp(0.0, 1.0)));
-    })
-    .and_then(|()| Ok(std::process::Command::new(&exe).arg(CAMBIADO).spawn()?));
-    if let Err(e) = r {
-        pinta(t, |v| v.set_animo(Animo::Nada));
-        return Err(e);
+        v.set_mensaje("Actualizando el launcher. Se cierra y se vuelve a abrir: es normal.".into());
     }
-    let _ = slint::invoke_from_event_loop(|| {
-        let _ = slint::quit_event_loop();
+    trabaja(t, |t| {
+        let m = t.lista.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("Falta la lista."))?;
+        let r = (|| {
+            let exe = std::env::current_exe()?;
+            let p = m.launcher.as_ref().ok_or_else(|| anyhow::anyhow!("Falta el launcher en la lista."))?;
+            let (hecho, total) = (AtomicI64::new(0), p.remoto.tamano.max(1) as f32);
+            propio::cambia(p, &exe, &t.motor.rutas, &t.motor.red, &|n| {
+                let f = (hecho.fetch_add(n, Relaxed) + n) as f32 / total;
+                pinta(t, move |v| v.set_avance(f.clamp(0.0, 1.0)));
+            })?;
+            std::process::Command::new(&exe).arg(CAMBIADO).spawn()?;
+            Ok::<_, anyhow::Error>(())
+        })();
+        if let Err(e) = r {
+            pinta(t, |v| v.set_animo(Animo::Nada));
+            // Con el launcher de antes se puede jugar igual.
+            return ensena(t, m, true, false, &format!("No pude actualizar el launcher: {e:#} "));
+        }
+        let _ = slint::invoke_from_event_loop(|| {
+            let _ = slint::quit_event_loop();
+        });
+        Ok(())
     });
-    Ok(true)
 }
 
 struct Pantalla {

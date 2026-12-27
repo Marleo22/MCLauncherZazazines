@@ -58,7 +58,7 @@ jobs:
           if (@(dir "$env:APPDATA\Zazalauncher\juego\config" -Recurse -File).Count -ne @((Get-Content -Raw arte/menu/archivos.json | ConvertFrom-Json).PSObject.Properties).Count) { throw 'Menú incompleto' }
           Remove-Item -Recurse "$env:APPDATA\Zazalauncher"
       # Uno de desarrollo, que acepta otra lista, se cambia por el de verdad.
-      - name: Probar que el launcher se cambia solo
+      - name: Probar que el launcher se cambia al tocar el botón
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -78,6 +78,29 @@ jobs:
           $env:ZAZA_CONFIG = "$t\config.json"
           $viejo = Start-Process "$pc\Zazalauncher (1).exe" -PassThru
           $quiero = (Get-FileHash "$w\nuevo.exe").Hash
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Namespace Zaza -Name Raton -MemberDefinition @'
+          [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr v, out System.Drawing.Rectangle r);
+          [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+          [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void mouse_event(int que, int x, int y, int d, int e);
+          '@ -ReferencedAssemblies System.Drawing
+          Start-Sleep 10
+          if ($viejo.HasExited -or (Get-FileHash "$pc\Zazalauncher (1).exe").Hash -eq $quiero) { throw 'Se cambió sin pedir permiso' }
+          $b = New-Object System.Drawing.Bitmap 1024, 768
+          [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$pwd/aviso.png")
+          # El color del botón grande dice dónde está.
+          $y = 0
+          $viejo.Refresh(); $r = New-Object System.Drawing.Rectangle
+          [Zaza.Raton]::GetWindowRect($viejo.MainWindowHandle, [ref]$r) | Out-Null
+          $x = $r.X + 130
+          for ($i = $r.Y + 160; $i -lt 700 -and -not $y; $i++) {
+            $c = $b.GetPixel($x, $i)
+            if ($c.R -gt 200 -and $c.G -lt 60 -and $c.B -lt 80) { $y = $i + 12 }
+          }
+          "Ventana $r, botón en $x,$y"
+          if (-not $y) { throw 'No está el botón' }
+          [Zaza.Raton]::SetCursorPos($x, $y) | Out-Null; Start-Sleep 1
+          [Zaza.Raton]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 100; [Zaza.Raton]::mouse_event(4, 0, 0, 0, 0)
           for ($i = 0; $i -lt 40; $i++) {
             Start-Sleep 1
             $abierto = Get-Process | ? { $_.Path -eq "$pc\Zazalauncher (1).exe" -and $_.Id -ne $viejo.Id }
@@ -85,7 +108,6 @@ jobs:
           }
           Stop-Process $sitio
           dir $pc; Get-Content "$t\sitio.log"
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = New-Object System.Drawing.Bitmap 1024, 768
           [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$pwd/cambio.png")
           if ((Get-FileHash "$pc\Zazalauncher (1).exe").Hash -ne $quiero) { throw 'No se cambió' }
@@ -112,6 +134,7 @@ jobs:
             target/release/zazalauncher.exe
             target/release/zaza-publicar.exe
             captura.png
+            aviso.png
             cambio.png
       # Versión de prueba: al ser pre-release no reemplaza la lista de mods, que
       # el launcher busca en la Release más reciente.
