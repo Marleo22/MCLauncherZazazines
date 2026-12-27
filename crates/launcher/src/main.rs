@@ -251,11 +251,15 @@ fn guarda_ajustes(t: &Todo) {
 
 /// En pantallas chicas la ventana se encoge para no salirse.
 fn ajusta_a_la_pantalla(v: &Ventana) {
-    let w = v.as_weak();
-    slint::Timer::single_shot(std::time::Duration::from_millis(1), move || {
-        let Some(v) = w.upgrade() else { return };
-        v.window().with_winit_window(|w| {
-            let Some(m) = w.current_monitor() else { return };
+    ajusta(v.as_weak(), 200);
+}
+
+/// La ventana de verdad tarda un poco en existir: se intenta hasta que esté.
+fn ajusta(debil: slint::Weak<Ventana>, intentos: u32) {
+    slint::Timer::single_shot(std::time::Duration::from_millis(10), move || {
+        let Some(v) = debil.upgrade() else { return };
+        let hecho = v.window().with_winit_window(|w| {
+            let Some(m) = w.current_monitor().or_else(|| w.primary_monitor()) else { return };
             let (p, e) = (m.size().to_logical::<f64>(m.scale_factor()), m.position());
             let (an, al) = (1120f64.min(p.width - 24.0), 700f64.min(p.height - 72.0));
             let nuevo = slint::winit_030::winit::dpi::LogicalSize::new(an, al);
@@ -266,6 +270,9 @@ fn ajusta_a_la_pantalla(v: &Ventana) {
                 e.y + ((m.size().height as i32 - f.height) / 2 - 16).max(0),
             ));
         });
+        if hecho.is_none() && intentos > 0 {
+            ajusta(debil, intentos - 1);
+        }
     });
 }
 
