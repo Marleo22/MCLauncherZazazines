@@ -10,7 +10,7 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -498,10 +498,35 @@ pub fn reporte(c: &Contexto, f: &Fallo, launcher: &str) -> Result<PathBuf> {
         };
         t += &format!("\n===== {n} =====\n{dentro}\n");
     }
-    t += &format!("\n===== latest.log =====\n{}\n", cola(&registro, 300 << 10));
+    t += &format!("\n===== latest.log =====\n{}\n", resume(&cabeza(&registro, 20 << 20)));
     let p = c.rutas.base.join("reporte").join("reporte-zazazines.txt");
     escribe_seguro(&p, limpia(&t, &secretos(c.rutas)).replace('\n', "\r\n").as_bytes())?;
     Ok(p)
+}
+
+/// El principio dice la tarjeta y los mods; el final, qué pasó. Los avisos que
+/// se repiten salen tres veces y ya.
+fn resume(t: &str) -> String {
+    const PRINCIPIO: usize = 100 << 10;
+    const FINAL: usize = 200 << 10;
+    let mut veces: HashMap<&str, u32> = HashMap::new();
+    let l: Vec<&str> = t
+        .lines()
+        .filter(|l| {
+            // Sin la hora, para que se note que son iguales. Lo que no empieza
+            // con hora es parte del error de arriba y se queda.
+            let Some((_, que)) = l.strip_prefix('[').and_then(|x| x.split_once("] ")) else { return true };
+            let n = veces.entry(que).or_default();
+            *n += 1;
+            *n <= 3
+        })
+        .collect();
+    let mut n = 0;
+    let a = l.iter().take_while(|l| { n += l.len() + 1; n <= PRINCIPIO }).count();
+    n = 0;
+    let z = l.len() - l[a..].iter().rev().take_while(|l| { n += l.len() + 1; n <= FINAL }).count();
+    let corte = if z > a { format!("\n[... {} líneas menos ...]\n", z - a) } else { "\n".into() };
+    l[..a].join("\n") + &corte + &l[z..].join("\n")
 }
 
 /// Nombres y direcciones que no deben salir de la PC.
@@ -756,6 +781,23 @@ mod pruebas {
         p.nota(0, None);
         let f = p.truena("Failed loading config file ../../options.txt of type CLIENT");
         assert_eq!(f.clase, Clase::Otro);
+    }
+
+    #[test]
+    fn el_registro_se_resume_sin_perder_el_error() {
+        let mut t = String::from("[10:00] [main/INFO]: Tarjeta X\n");
+        for i in 0..500 {
+            t += &format!("[10:{i}] [main/WARN]: siempre igual\n");
+        }
+        assert_eq!(resume(&t).matches("siempre igual").count(), 3);
+        for i in 0..9000 {
+            t += &format!("[11:{i}] [main/INFO]: cosa número {i} con algo de texto\n");
+        }
+        t += "[12:00] [main/ERROR]: tronó\n\tat a.b(C.java:1)\n\tat a.b(C.java:1)\n";
+        let r = resume(&t);
+        assert!(r.len() < 310 << 10 && r.contains("Tarjeta X") && r.contains("líneas menos"));
+        assert!(r.ends_with("tronó\n\tat a.b(C.java:1)\n\tat a.b(C.java:1)"));
+        assert_eq!(resume(""), "\n");
     }
 
     #[test]
