@@ -20,9 +20,10 @@
   "base_propios": "https://github.com/Marleo22/MCLauncherZazazines/releases/latest/download/",
   "solo_servidor": [
     "mods/calma-1.0.0.jar",
-    "mods/chunkfix-1.0.0.jar",
+    "mods/chunkfix-1.1.0.jar",
     "mods/duelos-1.0.0.jar",
-    "mods/verreceta-1.2.2.jar",
+    "mods/elitros-1.0.0.jar",
+    "mods/verreceta-1.2.3.jar",
     "mods/vetas-1.0.0.jar"
   ],
   "solo_si_falta": [],
