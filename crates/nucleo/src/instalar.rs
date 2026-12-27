@@ -2,6 +2,7 @@
 
 use crate::{
     ajustes::Ajustes,
+    disco,
     descarga::Red,
     escribe_seguro, firma, importar,
     manifiesto::{Archivo, Manifiesto, Remoto},
@@ -128,14 +129,16 @@ impl Motor {
         oficial::revisa(&self.minecraft)?;
         sincroniza::recupera(&self.rutas)?;
         let plan = sincroniza::planea(m, &self.rutas, reparar)?;
+        // Se decide antes de importar y se pone después: lo del jugador manda.
+        let base = importar::falta_base(m, &self.rutas, &self.carpetas);
+        let forge = reparar || !self.forge_listo(m);
+        disco::cabe(&self.rutas, &plan, base.as_ref().map_or(0, |b| b.tamano), !self.forge_listo(m))?;
         let av = |n| aviso.avance(n);
         aviso.etapa(Etapa::Descargando, plan.bytes());
         let faltan = sincroniza::descarga(&plan, &self.rutas, &self.red, &self.carpetas, alto, &av)?;
         if !faltan.is_empty() {
             return Ok(Fin::Faltan(faltan));
         }
-        // Se decide antes de importar y se pone después: lo del jugador manda.
-        let base = importar::falta_base(m, &self.rutas, &self.carpetas);
         if importar::falta(&self.rutas) {
             aviso.etapa(Etapa::Importando, 0);
             let de = importar::elige(m, &self.carpetas);
@@ -151,7 +154,7 @@ impl Motor {
             let _ = fs::remove_file(&zip);
         }
         // Forge va antes del cambio: si falla, los mods siguen como estaban.
-        if reparar || !self.forge_listo(m) {
+        if forge {
             self.instala_forge(m, alto, aviso)?;
         }
         aviso.etapa(Etapa::Cambiando, 0);

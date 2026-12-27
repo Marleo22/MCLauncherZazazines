@@ -53,6 +53,9 @@ struct Todo {
 
 /// Con esto se abre el launcher nuevo después de cambiarse.
 const CAMBIADO: &str = "--cambiado";
+/// Tocaron "Actualizar launcher" para jugar: el nuevo sigue sin otro clic. Los
+/// de antes de 0.4.0 no lo mandan, porque se cambian sin que nadie toque nada.
+const SIGUE: &str = "--sigue";
 
 fn main() -> Result<()> {
     let ventana = Ventana::new()?;
@@ -425,7 +428,27 @@ fn revisa(t: &Arc<Todo>) {
         let hay = en_linea
             && !cambiado
             && std::env::current_exe().is_ok_and(|exe| propio::nuevo(&m, env!("CARGO_PKG_VERSION"), &exe).is_some());
-        ensena(t, m, en_linea, hay, if cambiado { "Launcher actualizado. " } else { "" })
+        ensena(t, m, en_linea, hay, if cambiado { "Launcher actualizado. " } else { "" })?;
+        if cambiado && std::env::args().any(|a| a == SIGUE) && !SIGUIO.swap(true, Relaxed) {
+            sigue(t);
+        }
+        Ok(())
+    });
+}
+
+static SIGUIO: AtomicBool = AtomicBool::new(false);
+
+/// Toca el botón principal por el jugador, si lo que sigue es jugar.
+fn sigue(t: &Arc<Todo>) {
+    let t = t.clone();
+    std::thread::spawn(move || {
+        // Que alcance a leer que ya se actualizó.
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        pinta(&t, |v| {
+            if matches!(v.get_estado(), Estado::Listo | Estado::Pendiente) && !v.get_hay_fallo() && v.get_pantalla() == 0 {
+                v.invoke_principal();
+            }
+        });
     });
 }
 
@@ -465,7 +488,7 @@ fn ensena(t: &Arc<Todo>, m: Manifiesto, en_linea: bool, launcher: bool, antes: &
     let estado = if jugando {
         Estado::Jugando
     } else if launcher {
-        mensaje = "Hay un launcher nuevo. Actualízalo primero para jugar. Se cierra y se vuelve a abrir: es normal.".into();
+        mensaje = "Hay un launcher nuevo. Toca el botón: el launcher se cierra, se abre otra vez y entra al juego solo.".into();
         Estado::Launcher
     } else if listo {
         Estado::Listo
@@ -487,7 +510,7 @@ fn renueva(t: &Arc<Todo>) {
         v.set_estado(Estado::Cambiando);
         v.set_avance(0.0);
         v.set_animo(Animo::Corre);
-        v.set_mensaje("Actualizando el launcher. Se cierra y se vuelve a abrir: es normal.".into());
+        v.set_mensaje("Actualizando el launcher. Se cierra y se abre otra vez: es normal.".into());
     }
     trabaja(t, |t| {
         let m = t.lista.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("Falta la lista."))?;
@@ -499,7 +522,7 @@ fn renueva(t: &Arc<Todo>) {
                 let f = (hecho.fetch_add(n, Relaxed) + n) as f32 / total;
                 pinta(t, move |v| v.set_avance(f.clamp(0.0, 1.0)));
             })?;
-            std::process::Command::new(&exe).arg(CAMBIADO).spawn()?;
+            std::process::Command::new(&exe).args([CAMBIADO, SIGUE]).spawn()?;
             Ok::<_, anyhow::Error>(())
         })();
         if let Err(e) = r {

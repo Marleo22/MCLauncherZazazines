@@ -3,6 +3,7 @@
 
 pub mod ajustes;
 pub mod descarga;
+pub mod disco;
 pub mod equipo;
 pub mod fallos;
 pub mod firma;
