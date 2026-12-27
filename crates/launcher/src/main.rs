@@ -10,6 +10,7 @@ use zaza_nucleo::{
     ajustes::{consejo, memoria_total_gb, recomendada, tope, Ajustes, MEMORIA_MIN},
     descarga::Red,
     equipo::{Equipo, Nivel},
+    fallos::{self, Arreglo, Contexto, Fallo},
     graficos,
     instalar::{Aviso, Etapa, Fin, Motor},
     manifiesto::{Archivo, Manifiesto, Origen},
@@ -40,6 +41,7 @@ struct Todo {
     ajustes: Mutex<Ajustes>,
     equipo: Equipo,
     lista: Mutex<Option<Manifiesto>>,
+    fallo: Mutex<Option<Fallo>>,
     alto: AtomicBool,
     ocupado: AtomicBool,
     ventana: slint::Weak<Ventana>,
@@ -128,6 +130,7 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
         ajustes: Mutex::new(ajustes),
         equipo: Equipo::mira(),
         lista: Mutex::new(None),
+        fallo: Mutex::new(None),
         alto: AtomicBool::new(false),
         ocupado: AtomicBool::new(false),
         ventana: d,
@@ -198,6 +201,24 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
         let t = t.clone();
         move || guarda_ajustes(&t)
     });
+    v.on_ver_fallo({
+        let t = t.clone();
+        move || {
+            let Some(v) = t.ventana.upgrade() else { return };
+            // Sin un aviso pendiente, lo abrieron desde Ajustes.
+            let f = t.fallo.lock().unwrap().clone().filter(|_| v.get_hay_fallo());
+            let f = f.unwrap_or_else(|| con_contexto(&t, |c| fallos::revisa(c)));
+            pinta_fallo(&v, &t, f, true);
+        }
+    });
+    v.on_arreglar({
+        let t = t.clone();
+        move || arregla(&t)
+    });
+    v.on_reporte({
+        let t = t.clone();
+        move || reporta(&t)
+    });
     revisa(&t);
     Ok(Some(candado))
 }
@@ -247,6 +268,81 @@ fn guarda_ajustes(t: &Todo) {
             v.set_aviso_ajustes(format!("No se pudo guardar: {e}").into());
             v.set_aviso_malo(true);
         }
+    }
+}
+
+fn con_contexto<R>(t: &Todo, f: impl FnOnce(&Contexto) -> R) -> R {
+    let (a, m) = (t.ajustes.lock().unwrap().clone(), t.lista.lock().unwrap().clone());
+    f(&Contexto { rutas: &t.motor.rutas, ajustes: &a, equipo: &t.equipo, lista: m.as_ref() })
+}
+
+/// Lo deja como aviso en Inicio o, con `abre`, enseña su página.
+fn pinta_fallo(v: &Ventana, t: &Todo, f: Fallo, abre: bool) {
+    v.set_fallo_titulo(f.titulo.as_str().into());
+    v.set_fallo_texto(f.texto.as_str().into());
+    v.set_fallo_arreglo(f.arreglo.as_ref().map(Arreglo::boton).unwrap_or_default().into());
+    v.set_fallo_aviso("".into());
+    v.set_fallo_malo(false);
+    v.set_hay_fallo(!abre);
+    *t.fallo.lock().unwrap() = Some(f);
+    if abre {
+        let _ = fallos::visto(&t.motor.rutas);
+        v.set_pantalla(2);
+    }
+}
+
+fn avisa_fallo(v: &Ventana, texto: String, malo: bool) {
+    v.set_fallo_aviso(texto.into());
+    v.set_fallo_malo(malo);
+}
+
+fn arregla(t: &Arc<Todo>) {
+    let (Some(v), Some(f)) = (t.ventana.upgrade(), t.fallo.lock().unwrap().clone()) else { return };
+    let Some(que) = &f.arreglo else { return };
+    if let Arreglo::Pagina(p) = que {
+        let _ = open::that_detached(p);
+    }
+    let r = (|| {
+        let mut a = t.ajustes.lock().unwrap().clone();
+        match que {
+            Arreglo::Memoria(g) => a.memoria_gb = *g,
+            Arreglo::Ligero => a.graficos = Nivel::Ligero,
+            _ => return fallos::arregla(&t.motor.rutas, &f),
+        }
+        a.guarda(&t.motor.rutas)?;
+        *t.ajustes.lock().unwrap() = a.clone();
+        pinta_borrador(&v, t, a);
+        fallos::arregla(&t.motor.rutas, &f)
+    })();
+    match (r, que) {
+        (Err(e), _) => avisa_fallo(&v, format!("{e:#}"), true),
+        (Ok(()), Arreglo::Pagina(_)) => avisa_fallo(&v, "Se abrió la página en tu navegador.".into(), false),
+        (Ok(()), Arreglo::Reparar) => {
+            v.set_pantalla(0);
+            v.invoke_reparar();
+        }
+        (Ok(()), _) => {
+            v.set_fallo_arreglo("".into());
+            avisa_fallo(&v, "Listo. Toca Volver y prueba a jugar otra vez.".into(), false);
+        }
+    }
+}
+
+/// Crea el reporte y abre su carpeta con el archivo ya marcado.
+fn reporta(t: &Todo) {
+    let (Some(v), Some(f)) = (t.ventana.upgrade(), t.fallo.lock().unwrap().clone()) else { return };
+    match con_contexto(t, |c| fallos::reporte(c, &f, env!("CARGO_PKG_VERSION"))) {
+        Ok(p) => {
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", p.display())).spawn();
+            }
+            #[cfg(not(windows))]
+            let _ = p.parent().map(open::that_detached);
+            avisa_fallo(&v, "Se abrió la carpeta. Arrastra \"reporte-zazazines\" al chat para mandarlo.".into(), false);
+        }
+        Err(e) => avisa_fallo(&v, format!("No pude crear el reporte: {e:#}"), true),
     }
 }
 
@@ -362,6 +458,9 @@ fn ensena(t: &Arc<Todo>, m: Manifiesto, en_linea: bool, launcher: bool, antes: &
     let jugando = listo && !oficial::Procesos::default().mira(&t.motor.rutas.juego()).juego.is_empty();
     if jugando {
         acompana(t, vec![]);
+    } else if let Some(f) = con_contexto(t, |c| fallos::nuevo(c)) {
+        let u = t.clone();
+        pinta(t, move |v| pinta_fallo(v, &u, f, false));
     }
     let estado = if jugando {
         Estado::Jugando
@@ -482,6 +581,7 @@ fn actualiza(t: &Arc<Todo>, reparar: bool) {
     if let Some(v) = t.ventana.upgrade() {
         v.set_estado(Estado::Trabajando);
         v.set_avance(0.0);
+        v.set_hay_fallo(false);
         v.set_animo(Animo::Corre);
         v.set_mensaje("Puedes dejarlo solo. Tus controles, mapas y ajustes no se tocan.".into());
     }
@@ -588,6 +688,7 @@ fn vigila(t: &Arc<Todo>, todos: Vec<Archivo>) {
 fn juega(t: &Arc<Todo>) {
     if let Some(v) = t.ventana.upgrade() {
         v.set_estado(Estado::Abriendo);
+        v.set_hay_fallo(false);
         v.set_mensaje("Abriendo Minecraft".into());
     }
     trabaja(t, |t| {
@@ -600,13 +701,26 @@ fn juega(t: &Arc<Todo>) {
 fn acompana(t: &Arc<Todo>, antes: Vec<u32>) {
     let t = t.clone();
     std::thread::spawn(move || {
-        partida::espera(&t.motor.rutas.juego(), &antes, || {
+        let no_abrio = partida::espera(&t.motor.rutas.juego(), &antes, || {
             pinta(&t, |v| v.set_mensaje("Minecraft está abierto. ¡Suerte con los jefes!".into()));
         });
         pinta(&t, |v| {
             v.set_mensaje("Todo al día. ¡A jugar!".into());
             v.set_estado(Estado::Listo);
         });
+        // Java tarda un poco en terminar de escribir su reporte.
+        for _ in 0..8 {
+            if let Some(f) = con_contexto(&t, |c| fallos::nuevo(c)) {
+                let u = t.clone();
+                pinta(&t, move |v| pinta_fallo(v, &u, f, v.get_estado() == Estado::Listo));
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+        if no_abrio {
+            let (u, f) = (t.clone(), con_contexto(&t, |c| fallos::no_abrio(c)));
+            pinta(&t, move |v| pinta_fallo(v, &u, f, v.get_estado() == Estado::Listo));
+        }
     });
 }
 

@@ -117,6 +117,12 @@ pub fn pon(r: &Rutas, nivel: Nivel) -> Result<bool> {
     Ok(true)
 }
 
+pub fn apaga_shaders(r: &Rutas) -> Result<()> {
+    let a = "config/oculus.properties";
+    let t = escribe(&lee(r, a)?.unwrap_or_default(), a, "enableShaders", Some("false"));
+    escribe_seguro(&r.juego().join(a), &t.chars().map(|c| c as u8).collect::<Vec<_>>())
+}
+
 /// Un carácter por byte: así lo demás del archivo queda idéntico, sea cual sea
 /// su codificación.
 fn lee(r: &Rutas, archivo: &str) -> Result<Option<String>> {

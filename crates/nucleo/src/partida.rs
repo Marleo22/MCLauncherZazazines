@@ -50,7 +50,8 @@ impl Cuenta {
 
 /// Espera a que termine la partida. `antes` son los juegos que ya estaban
 /// abiertos: uno que se quedó cerrándose no cuenta. Avisa cuando el juego abre.
-pub fn espera(carpeta: &Path, antes: &[u32], abrio: impl FnOnce()) {
+/// Devuelve si el juego empezó pero se cerró sin enseñar su ventana.
+pub fn espera(carpeta: &Path, antes: &[u32], abrio: impl FnOnce()) -> bool {
     let (mut p, mut c, empezo) = (Procesos::default(), Cuenta::default(), Instant::now());
     let (mut mios, mut abrio) = (vec![], Some(abrio));
     loop {
@@ -71,7 +72,7 @@ pub fn espera(carpeta: &Path, antes: &[u32], abrio: impl FnOnce()) {
             }
         }
         if c.paso(empezo.elapsed(), v) {
-            return;
+            return v.ventana.is_some() && c.vio_juego && !c.vio_ventana;
         }
         std::thread::sleep(Duration::from_millis(if c.vio_juego { 250 } else { 1000 }));
     }

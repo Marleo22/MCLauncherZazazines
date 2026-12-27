@@ -4,6 +4,7 @@
 pub mod ajustes;
 pub mod descarga;
 pub mod equipo;
+pub mod fallos;
 pub mod firma;
 pub mod graficos;
 pub mod importar;

@@ -251,6 +251,16 @@ export component Ventana inherits Window {
     callback cambia-cerrar();
     callback elige-graficos(int);
     callback guardar();
+    // Lo de "Algo falló".
+    in-out property <bool> hay-fallo;
+    in property <string> fallo-titulo;
+    in property <string> fallo-texto;
+    in property <string> fallo-arreglo;
+    in property <string> fallo-aviso;
+    in property <bool> fallo-malo;
+    callback ver-fallo();
+    callback arreglar();
+    callback reporte();
     in property <bool> sin-guardar;
     in property <string> aviso-ajustes;
     in property <bool> aviso-malo;
@@ -337,7 +347,22 @@ export component Ventana inherits Window {
                 }
             }
         }
-        if root.estado != Estado.faltan && root.novedades.length > 0: VerticalLayout {
+        if root.hay-fallo && !root.ocupado && root.estado != Estado.faltan: Rectangle {
+            x: 32px; width: min(620px, parent.width - 64px);
+            y: parent.height - self.height - 28px;
+            height: self.preferred-height;
+            background: C.panel; border-radius: 6px;
+            HorizontalLayout {
+                padding: 18px; spacing: 16px;
+                VerticalLayout {
+                    spacing: 3px; horizontal-stretch: 1; alignment: center;
+                    T { text: "La última partida tuvo un error"; font-weight: 600; font-size: 16px; }
+                    T { text: root.fallo-titulo; font-size: 14px; color: C.suave; wrap: word-wrap; }
+                }
+                VerticalLayout { alignment: center; Boton { texto: "Ver cómo arreglarlo"; fuerte: true; pulsado => { root.ver-fallo(); } } }
+            }
+        }
+        if root.estado != Estado.faltan && root.novedades.length > 0 && (!root.hay-fallo || root.ocupado): VerticalLayout {
             x: 32px; width: parent.width - 64px;
             y: parent.height - self.height - 28px;
             height: self.preferred-height;
@@ -466,8 +491,51 @@ export component Ventana inherits Window {
                 HorizontalLayout {
                     alignment: start; spacing: 12px;
                     Boton { texto: "Reparar archivos del juego"; activo: !root.ocupado; pulsado => { root.pantalla = 0; root.reparar(); } }
+                    Boton { texto: "Algo falló"; activo: !root.ocupado; pulsado => { root.ver-fallo(); } }
                 }
                 T { text: "Zazalauncher " + root.version-launcher; font-size: 13px; color: C.suave; }
+            }
+        }
+    }
+
+    // Algo falló
+    if pantalla == 2: Rectangle {
+        x: 76px; width: root.util;
+        Image {
+            x: parent.width - self.width; y: 0;
+            height: parent.height; width: self.height * 530 / 756;
+            source: @image-url("img/rata.jpg");
+        }
+        ScrollView {
+            x: 32px; y: 72px;
+            width: min(576px, parent.width - 48px); height: parent.height - 72px;
+            VerticalLayout {
+                padding-right: 16px; padding-bottom: 16px;
+                alignment: start; spacing: 12px;
+                Text { text: "Algo falló"; font-family: "Silkscreen"; font-weight: 700; font-size: 36px; letter-spacing: -3px; color: C.texto; }
+                Rectangle {
+                    background: C.panel; border-radius: 6px;
+                    VerticalLayout {
+                        padding: 18px; spacing: 12px;
+                        T { text: root.fallo-titulo; font-weight: 600; font-size: 18px; wrap: word-wrap; }
+                        T { text: root.fallo-texto; color: C.suave; wrap: word-wrap; accessible-role: text; }
+                        if root.fallo-arreglo != "": HorizontalLayout {
+                            alignment: start;
+                            Boton { texto: root.fallo-arreglo; fuerte: true; activo: !root.ocupado; pulsado => { root.arreglar(); } }
+                        }
+                    }
+                }
+                Rectangle {
+                    background: C.panel; border-radius: 6px;
+                    VerticalLayout {
+                        padding: 18px; spacing: 12px;
+                        T { text: "¿Sigue fallando?"; font-weight: 600; font-size: 16px; }
+                        T { text: "Crea un reporte y mándaselo a quien te pasó el launcher. Lleva el error, los mods y datos de tu PC. Se quitan nombres, chat y direcciones."; font-size: 14px; color: C.suave; wrap: word-wrap; }
+                        HorizontalLayout { alignment: start; Boton { texto: "Crear reporte"; pulsado => { root.reporte(); } } }
+                    }
+                }
+                if root.fallo-aviso != "": T { text: root.fallo-aviso; font-weight: 500; wrap: word-wrap; color: root.fallo-malo ? #FF7A80 : C.cian; accessible-role: text; }
+                HorizontalLayout { alignment: start; Boton { texto: "Volver"; pulsado => { root.pantalla = 0; } } }
             }
         }
     }
