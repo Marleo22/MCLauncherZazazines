@@ -19,6 +19,7 @@
   },
   "base_propios": "https://github.com/Marleo22/MCLauncherZazazines/releases/latest/download/",
   "solo_servidor": [
+    "mods/autotrader-1.0.0.jar",
     "mods/calma-1.0.0.jar",
     "mods/chunkfix-1.1.0.jar",
     "mods/duelos-1.0.0.jar",
