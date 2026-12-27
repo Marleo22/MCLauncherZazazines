@@ -1,6 +1,9 @@
 //! Lo que el jugador elige.
 
-use crate::Rutas;
+use crate::{
+    equipo::{Equipo, Nivel},
+    Rutas,
+};
 use serde::{Deserialize, Serialize};
 
 pub const MEMORIA_MIN: u32 = 4;
@@ -12,11 +15,12 @@ pub const MEMORIA_PIDE: u32 = 11;
 pub struct Ajustes {
     pub memoria_gb: u32,
     pub cerrar_al_jugar: bool,
+    pub graficos: Nivel,
 }
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Self { memoria_gb: recomendada(memoria_total_gb()), cerrar_al_jugar: true }
+        Self { memoria_gb: recomendada(memoria_total_gb()), cerrar_al_jugar: true, graficos: Equipo::mira().nivel() }
     }
 }
 

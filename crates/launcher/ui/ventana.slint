@@ -239,6 +239,9 @@ export component Ventana inherits Window {
     in property <int> memoria-recomendada: 6;
     in property <string> consejo;
     in property <bool> cerrar-al-jugar: true;
+    in property <int> graficos: 2;
+    in property <int> graficos-recomendados: 2;
+    in property <string> consejo-graficos;
 
     callback principal();
     callback pausar();
@@ -246,6 +249,7 @@ export component Ventana inherits Window {
     callback abrir(string);
     callback elige-memoria(int);
     callback cambia-cerrar();
+    callback elige-graficos(int);
     callback guardar();
     in property <bool> sin-guardar;
     in property <string> aviso-ajustes;
@@ -363,77 +367,106 @@ export component Ventana inherits Window {
             height: parent.height; width: self.height * 530 / 756;
             source: @image-url("img/rata.jpg");
         }
-        VerticalLayout {
-            x: 32px; y: 72px; width: min(560px, parent.width - 64px);
-            alignment: start; spacing: 12px;
-            Text { text: "Ajustes"; font-family: "Silkscreen"; font-weight: 700; font-size: 36px; letter-spacing: -3px; color: C.texto; }
-            Rectangle {
-                background: C.panel; border-radius: 6px;
-                VerticalLayout {
-                    padding: 18px; spacing: 12px;
-                    HorizontalLayout {
-                        spacing: 12px;
-                        T { text: "Memoria para el juego"; font-weight: 600; font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
-                        T { visible: root.memoria == root.memoria-recomendada; text: "Recomendado"; font-size: 14px; color: C.cian; vertical-alignment: center; }
-                        T { text: root.memoria + " GB"; font-weight: 700; font-size: 24px; }
-                    }
-                    Rectangle {
-                        height: 26px;
-                        accessible-role: slider;
-                        accessible-label: "Memoria para el juego en GB";
-                        accessible-value: root.memoria;
-                        accessible-value-minimum: 4;
-                        accessible-value-maximum: root.memoria-tope;
-                        accessible-value-step: 1;
-                        accessible-action-increment => { root.elige-memoria(root.memoria + 1); }
-                        accessible-action-decrement => { root.elige-memoria(root.memoria - 1); }
-                        fm := FocusScope {
-                            key-pressed(e) => {
-                                if (e.text == Key.RightArrow) { root.elige-memoria(root.memoria + 1); return accept; }
-                                if (e.text == Key.LeftArrow) { root.elige-memoria(root.memoria - 1); return accept; }
-                                reject
+        // En pantallas chicas no cabe todo.
+        ScrollView {
+            x: 32px; y: 72px;
+            width: min(576px, parent.width - 48px); height: parent.height - 72px;
+            VerticalLayout {
+                padding-right: 16px; padding-bottom: 16px;
+                alignment: start; spacing: 12px;
+                Text { text: "Ajustes"; font-family: "Silkscreen"; font-weight: 700; font-size: 36px; letter-spacing: -3px; color: C.texto; }
+                Rectangle {
+                    background: C.panel; border-radius: 6px;
+                    VerticalLayout {
+                        padding: 18px; spacing: 12px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            T { text: "Memoria para el juego"; font-weight: 600; font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
+                            T { visible: root.memoria == root.memoria-recomendada; text: "Recomendado"; font-size: 14px; color: C.cian; vertical-alignment: center; }
+                            T { text: root.memoria + " GB"; font-weight: 700; font-size: 24px; }
+                        }
+                        Rectangle {
+                            height: 26px;
+                            accessible-role: slider;
+                            accessible-label: "Memoria para el juego en GB";
+                            accessible-value: root.memoria;
+                            accessible-value-minimum: 4;
+                            accessible-value-maximum: root.memoria-tope;
+                            accessible-value-step: 1;
+                            accessible-action-increment => { root.elige-memoria(root.memoria + 1); }
+                            accessible-action-decrement => { root.elige-memoria(root.memoria - 1); }
+                            fm := FocusScope {
+                                key-pressed(e) => {
+                                    if (e.text == Key.RightArrow) { root.elige-memoria(root.memoria + 1); return accept; }
+                                    if (e.text == Key.LeftArrow) { root.elige-memoria(root.memoria - 1); return accept; }
+                                    reject
+                                }
+                            }
+                            Foco { activo: fm.has-focus; }
+                            for i in root.memoria-tope: Rectangle {
+                                property <length> paso: (parent.width + 5px) / root.memoria-tope;
+                                x: i * self.paso; width: self.paso - 5px; height: 100%;
+                                border-radius: 3px;
+                                background: i < root.memoria ? C.rojo : toca.has-hover ? C.borde : C.alto;
+                                toca := TouchArea { mouse-cursor: pointer; clicked => { root.elige-memoria(i + 1); } }
                             }
                         }
-                        Foco { activo: fm.has-focus; }
-                        for i in root.memoria-tope: Rectangle {
-                            property <length> paso: (parent.width + 5px) / root.memoria-tope;
-                            x: i * self.paso; width: self.paso - 5px; height: 100%;
-                            border-radius: 3px;
-                            background: i < root.memoria ? C.rojo : toca.has-hover ? C.borde : C.alto;
-                            toca := TouchArea { mouse-cursor: pointer; clicked => { root.elige-memoria(i + 1); } }
-                        }
+                        T { text: root.consejo; font-size: 14px; color: C.suave; wrap: word-wrap; }
                     }
-                    T { text: root.consejo; font-size: 14px; color: C.suave; wrap: word-wrap; }
                 }
-            }
-            Rectangle {
-                background: C.panel; border-radius: 6px;
-                HorizontalLayout {
-                    padding: 16px; spacing: 16px;
+                Rectangle {
+                    background: C.panel; border-radius: 6px;
                     VerticalLayout {
-                        spacing: 3px; horizontal-stretch: 1;
-                        T { text: "Cerrar al jugar"; font-weight: 600; font-size: 16px; }
-                        T { text: "El launcher se cierra cuando abre Minecraft."; font-size: 14px; color: C.suave; }
+                        padding: 18px; spacing: 12px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            T { text: "Gráficos"; font-weight: 600; font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
+                            T { visible: root.graficos == root.graficos-recomendados; text: "Recomendado"; font-size: 14px; color: C.cian; vertical-alignment: center; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for n[i] in ["Ligero", "Equilibrado", "Completo"]: Boton {
+                                horizontal-stretch: 1;
+                                texto: n;
+                                fuerte: i == root.graficos;
+                                accessible-role: radio-button;
+                                accessible-checkable: true;
+                                accessible-checked: i == root.graficos;
+                                pulsado => { root.elige-graficos(i); }
+                            }
+                        }
+                        T { text: root.consejo-graficos; font-size: 14px; color: C.suave; wrap: word-wrap; }
                     }
-                    VerticalLayout { alignment: center; Interruptor { nombre: "Cerrar al jugar"; si: root.cerrar-al-jugar; cambia => { root.cambia-cerrar(); } } }
                 }
-            }
-            HorizontalLayout {
-                spacing: 14px;
-                Boton { horizontal-stretch: 0; texto: "Guardar cambios"; fuerte: true; activo: root.sin-guardar; pulsado => { root.guardar(); } }
-                T {
-                    horizontal-stretch: 1;
-                    text: root.sin-guardar && root.aviso-ajustes == "" ? "Tienes cambios sin guardar." : root.aviso-ajustes;
-                    font-size: 14px; font-weight: 500; vertical-alignment: center; wrap: word-wrap;
-                    color: root.aviso-malo ? #FF7A80 : root.sin-guardar ? C.texto : C.cian;
-                    accessible-role: text;
+                Rectangle {
+                    background: C.panel; border-radius: 6px;
+                    HorizontalLayout {
+                        padding: 16px; spacing: 16px;
+                        VerticalLayout {
+                            spacing: 3px; horizontal-stretch: 1;
+                            T { text: "Cerrar al jugar"; font-weight: 600; font-size: 16px; }
+                            T { text: "El launcher se cierra cuando abre Minecraft."; font-size: 14px; color: C.suave; }
+                        }
+                        VerticalLayout { alignment: center; Interruptor { nombre: "Cerrar al jugar"; si: root.cerrar-al-jugar; cambia => { root.cambia-cerrar(); } } }
+                    }
                 }
+                HorizontalLayout {
+                    spacing: 14px;
+                    Boton { horizontal-stretch: 0; texto: "Guardar cambios"; fuerte: true; activo: root.sin-guardar; pulsado => { root.guardar(); } }
+                    T {
+                        horizontal-stretch: 1;
+                        text: root.sin-guardar && root.aviso-ajustes == "" ? "Tienes cambios sin guardar." : root.aviso-ajustes;
+                        font-size: 14px; font-weight: 500; vertical-alignment: center; wrap: word-wrap;
+                        color: root.aviso-malo ? #FF7A80 : root.sin-guardar ? C.texto : C.cian;
+                        accessible-role: text;
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start; spacing: 12px;
+                    Boton { texto: "Reparar archivos del juego"; activo: !root.ocupado; pulsado => { root.pantalla = 0; root.reparar(); } }
+                }
+                T { text: "Zazalauncher " + root.version-launcher; font-size: 13px; color: C.suave; }
             }
-            HorizontalLayout {
-                alignment: start; spacing: 12px;
-                Boton { texto: "Reparar archivos del juego"; activo: !root.ocupado; pulsado => { root.pantalla = 0; root.reparar(); } }
-            }
-            T { text: "Zazalauncher " + root.version-launcher; font-size: 13px; color: C.suave; }
         }
     }
 

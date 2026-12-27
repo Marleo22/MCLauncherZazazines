@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
-use zaza_nucleo::{ajustes::*, descarga::*, firma, instalar::*, manifiesto::*, oficial, sincroniza, Rutas};
+use zaza_nucleo::{ajustes::*, descarga::*, equipo::Nivel, firma, instalar::*, manifiesto::*, oficial, sincroniza, Rutas};
 
 #[derive(Clone, Default)]
 struct Sitio {
@@ -136,7 +136,7 @@ impl Mesa {
     }
     fn corre(&self, reparar: bool) -> anyhow::Result<Fin> {
         let (m, _) = self.m.consulta()?;
-        self.m.actualiza(&m, &Ajustes { memoria_gb: 6, cerrar_al_jugar: true }, reparar, &AtomicBool::new(false), &Mira::default())
+        self.m.actualiza(&m, &Ajustes { memoria_gb: 6, cerrar_al_jugar: true, graficos: Nivel::Completo }, reparar, &AtomicBool::new(false), &Mira::default())
     }
     fn lee(&self, r: &str) -> Option<String> {
         fs::read_to_string(self.m.rutas.juego().join(r)).ok()

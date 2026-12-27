@@ -9,6 +9,8 @@ use std::time::Instant;
 use zaza_nucleo::{
     ajustes::{consejo, memoria_total_gb, recomendada, tope, Ajustes, MEMORIA_MIN},
     descarga::Red,
+    equipo::{Equipo, Nivel},
+    graficos,
     instalar::{Aviso, Etapa, Fin, Motor},
     manifiesto::{Archivo, Manifiesto, Origen},
     oficial, partida, propio, sincroniza, Rutas,
@@ -36,6 +38,7 @@ fn configuracion() -> Result<Configuracion> {
 struct Todo {
     motor: Motor,
     ajustes: Mutex<Ajustes>,
+    equipo: Equipo,
     lista: Mutex<Option<Manifiesto>>,
     alto: AtomicBool,
     ocupado: AtomicBool,
@@ -123,6 +126,7 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
             publica: c.clave_publica,
         },
         ajustes: Mutex::new(ajustes),
+        equipo: Equipo::mira(),
         lista: Mutex::new(None),
         alto: AtomicBool::new(false),
         ocupado: AtomicBool::new(false),
@@ -182,6 +186,13 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
             pinta_borrador(&v, &t, Ajustes { cerrar_al_jugar: !a.cerrar_al_jugar, ..a });
         }
     });
+    v.on_elige_graficos({
+        let t = t.clone();
+        move |n| {
+            let Some(v) = t.ventana.upgrade() else { return };
+            pinta_borrador(&v, &t, Ajustes { graficos: NIVELES[n.clamp(0, 2) as usize], ..borrador(&v) });
+        }
+    });
     v.on_guardar({
         let t = t.clone();
         move || guarda_ajustes(&t)
@@ -190,8 +201,15 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
     Ok(Some(candado))
 }
 
+/// En el orden de los botones.
+const NIVELES: [Nivel; 3] = [Nivel::Ligero, Nivel::Equilibrado, Nivel::Completo];
+
 fn borrador(v: &Ventana) -> Ajustes {
-    Ajustes { memoria_gb: v.get_memoria() as u32, cerrar_al_jugar: v.get_cerrar_al_jugar() }
+    Ajustes {
+        memoria_gb: v.get_memoria() as u32,
+        cerrar_al_jugar: v.get_cerrar_al_jugar(),
+        graficos: NIVELES[v.get_graficos().clamp(0, 2) as usize],
+    }
 }
 
 fn pinta_borrador(v: &Ventana, t: &Todo, a: Ajustes) {
@@ -201,6 +219,15 @@ fn pinta_borrador(v: &Ventana, t: &Todo, a: Ajustes) {
     v.set_memoria_recomendada(recomendada(total) as i32);
     v.set_consejo(consejo(a.memoria_gb, total).into());
     v.set_cerrar_al_jugar(a.cerrar_al_jugar);
+    let cual = |n| NIVELES.iter().position(|x| *x == n).unwrap_or(2) as i32;
+    v.set_graficos(cual(a.graficos));
+    v.set_graficos_recomendados(cual(t.equipo.nivel()));
+    let que = match a.graficos {
+        Nivel::Ligero => "Ve menos lejos y quita shaders, sombras y nubes. Es lo que más ayuda si va lento.",
+        Nivel::Equilibrado => "Quita los shaders y baja un poco la distancia. Lo demás se ve igual.",
+        Nivel::Completo => "No cambia nada: se ve como lo tengas en Minecraft.",
+    };
+    v.set_consejo_graficos(format!("{} {que}", t.equipo.describe()).into());
     v.set_sin_guardar(a != *t.ajustes.lock().unwrap());
     v.set_aviso_ajustes("".into());
     v.set_aviso_malo(false);
@@ -573,6 +600,10 @@ fn abre_el_juego(t: &Arc<Todo>) {
             anyhow::bail!("El launcher oficial de Minecraft está abierto. Ciérralo y toca Jugar otra vez.");
         }
         oficial::pon_perfil(&t.motor.minecraft, &m, &a, &t.motor.rutas, &oficial::ahora())?;
+        // Minecraft escribe sus opciones al cerrarse. Si no se pudo, se juega igual.
+        if antes.is_empty() {
+            let _ = graficos::pon(&t.motor.rutas, a.graficos);
+        }
         oficial::abre()?;
         Ok::<_, anyhow::Error>(a.cerrar_al_jugar)
     })();
