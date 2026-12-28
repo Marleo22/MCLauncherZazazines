@@ -1,0 +1,19 @@
+name: permiso
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  prueba:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          $env:ZAZA_REVISA = '1'
+          Get-Content -Raw herramientas/permiso.ps1 | iex
+          # Que lea bien un rechazo de los otros servidores.
+          foreach ($u in 'https://api.minecraftservices.com/authentication/login_with_xbox', 'https://user.auth.xboxlive.com/user/authenticate') {
+            try { Invoke-RestMethod $u -Method Post -Body '{}' -ContentType 'application/json' -UseBasicParsing } catch { "$u $([int]$_.Exception.Response.StatusCode) [$($_.ErrorDetails.Message)]" }
+          }
+          exit 0
