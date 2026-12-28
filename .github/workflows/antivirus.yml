@@ -6,7 +6,7 @@ permissions:
 jobs:
   defender:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - name: Revisar con Windows Defender
         shell: powershell
@@ -29,15 +29,17 @@ jobs:
           $u = "https://github.com/$env:GH_REPO/releases"
           foreach ($x in @(@('publicado', "$u/latest/download/Zazalauncher.exe"), @('prueba', "$u/download/launcher-prueba/Zazalauncher.exe"))) {
             Invoke-WebRequest -UseBasicParsing $x[1] -OutFile "$d\$($x[0]).exe" -ErrorAction Continue
-            # Como si viniera del navegador.
-            Set-Content "$d\$($x[0]).exe" -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=$($x[1])"
           }
           foreach ($f in 'eicar.com', 'publicado.exe', 'prueba.exe') {
-            "===== $f"; if (Test-Path "$d\$f") { (Get-FileHash "$d\$f").Hash }
-            & $mp -Scan -ScanType 3 -File "$d\$f" -DisableRemediation; "salida $LASTEXITCODE"
+            "===== $f"
+            $s = Start-Process $mp -ArgumentList '-Scan', '-ScanType', '3', '-File', "`"$d\$f`"", '-DisableRemediation' -PassThru -NoNewWindow -RedirectStandardOutput "$d\$f.txt"
+            $null = $s.Handle
+            if ($s.WaitForExit(90000)) { "salida $($s.ExitCode)" } else { 'no termina'; $s.Kill() }
+            Get-Content "$d\$f.txt"
+            "sigue ahi: $(Test-Path "$d\$f")"
           }
           "===== al abrirlo"
-          try { $p = Start-Process "$d\publicado.exe" -PassThru -ErrorAction Stop; Start-Sleep 15; "abierto: $(-not $p.HasExited)"; Stop-Process $p -ErrorAction SilentlyContinue } catch { "NO SE ABRE: $_" }
+          try { $p = Start-Process "$d\publicado.exe" -PassThru -ErrorAction Stop; Start-Sleep 15; "abierto: $(-not $p.HasExited)"; if (-not $p.HasExited) { $p.Kill() } } catch { "NO SE ABRE: $_" }
           Get-MpThreatDetection | % { "$($_.ThreatID) $($_.Resources)" }
           Get-MpThreat | fl ThreatName, Resources
           exit 0
