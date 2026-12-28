@@ -1,0 +1,41 @@
+# Pasa el launcher publicado y el de prueba por Windows Defender.
+name: antivirus
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  defender:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Revisar con Windows Defender
+        shell: powershell
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $d = "$env:RUNNER_TEMP\revisa"; mkdir $d | Out-Null
+          Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue
+          Start-Service WinDefend -ErrorAction SilentlyContinue
+          Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -CloudBlockLevel High -DisableRealtimeMonitoring $false -DisableArchiveScanning $false -ErrorAction Continue
+          Get-MpPreference | % ExclusionPath | % { Remove-MpPreference -ExclusionPath $_ -ErrorAction Continue }
+          $mp = (dir "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | sort FullName | select -Last 1).FullName
+          if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $mp -SignatureUpdate; & $mp -ValidateMapsConnection
+          Get-MpComputerStatus | fl AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          # Archivo inofensivo que todo antivirus debe detectar: si no lo ve, la revisión no sirve.
+          $e = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+          [IO.File]::WriteAllText("$d\eicar.com", $e)
+          $u = "https://github.com/$env:GH_REPO/releases"
+          foreach ($x in @(@('publicado', "$u/latest/download/Zazalauncher.exe"), @('prueba', "$u/download/launcher-prueba/Zazalauncher.exe"))) {
+            Invoke-WebRequest -UseBasicParsing $x[1] -OutFile "$d\$($x[0]).exe" -ErrorAction Continue
+          }
+          foreach ($f in 'eicar.com', 'publicado.exe', 'prueba.exe') {
+            "===== $f"; if (Test-Path "$d\$f") { (Get-FileHash "$d\$f").Hash }
+            & $mp -Scan -ScanType 3 -File "$d\$f" -DisableRemediation; "salida $LASTEXITCODE"
+          }
+          "===== al abrirlo"
+          try { $p = Start-Process "$d\publicado.exe" -PassThru -ErrorAction Stop; Start-Sleep 15; "abierto: $(-not $p.HasExited)"; Stop-Process $p -ErrorAction SilentlyContinue } catch { "NO ABRIÓ: $_" }
+          Get-MpThreatDetection | % { "$($_.ThreatID) $($_.Resources)" }
+          Get-MpThreat | fl ThreatName, Resources
+          exit 0
