@@ -53,6 +53,6 @@
         identityToken = "XBL3.0 x=$($x.DisplayClaims.xui[0].uhs);$($x.Token)"
     }
     if ($r.bien) { Fin 'APROBADA. Mojang ya acepta Zazalauncher.' Green }
-    elseif ($r.texto -match 'app registration') { Fin 'TODAVIA NO. Mojang no tiene la app en su lista.' Yellow }
+    elseif ($r.codigo -eq 403 -or $r.texto -match 'app registration') { Fin 'TODAVIA NO. Mojang no tiene la app en su lista.' Yellow }
     else { Fin "Minecraft contesto otra cosa ($($r.codigo)). $($r.texto)" Red }
 }
