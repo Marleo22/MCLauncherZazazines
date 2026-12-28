@@ -13,7 +13,7 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
         run: |
-          $ProgressPreference = 'SilentlyContinue'
+          $ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Continue'
           $d = "$env:RUNNER_TEMP\revisa"; mkdir $d | Out-Null
           Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue
           Start-Service WinDefend -ErrorAction SilentlyContinue
@@ -29,6 +29,8 @@ jobs:
           $u = "https://github.com/$env:GH_REPO/releases"
           foreach ($x in @(@('publicado', "$u/latest/download/Zazalauncher.exe"), @('prueba', "$u/download/launcher-prueba/Zazalauncher.exe"))) {
             Invoke-WebRequest -UseBasicParsing $x[1] -OutFile "$d\$($x[0]).exe" -ErrorAction Continue
+            # Como si viniera del navegador.
+            Set-Content "$d\$($x[0]).exe" -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=$($x[1])"
           }
           foreach ($f in 'eicar.com', 'publicado.exe', 'prueba.exe') {
             "===== $f"; if (Test-Path "$d\$f") { (Get-FileHash "$d\$f").Hash }
