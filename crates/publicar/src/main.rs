@@ -121,7 +121,7 @@ fn arma(paquete: &Path, juego: &Path, salida: &Path) -> Result<()> {
         let compartido = p.incluir.iter().any(|i| {
             ruta.strip_prefix(i.trim_end_matches('/')).is_some_and(|r| r.is_empty() || r.starts_with('/'))
         });
-        if p.solo_servidor.contains(&ruta) || !(mod_ || compartido || p.fuentes.contains_key(&ruta)) {
+        if p.solo_servidor.iter().any(|s| mismo_mod(s, &ruta)) || !(mod_ || compartido || p.fuentes.contains_key(&ruta)) {
             continue;
         }
         if compartido && !p.fuentes.contains_key(&ruta) {
@@ -385,6 +385,16 @@ fn cambia(lista: &Path, salida: &Path, c: Cambios) -> Result<()> {
     Ok(())
 }
 
+/// Si es el mismo mod, en cualquier versión: `mods/vetas-1.0.0.jar` y
+/// `mods/vetas-2.0.0.jar`. Igual que en publicar.ps1.
+fn mismo_mod(a: &str, b: &str) -> bool {
+    let nombre = |r: &str| {
+        let corte = r.as_bytes().windows(2).position(|w| w[0] == b'-' && w[1].is_ascii_digit());
+        r[..corte.unwrap_or(r.len())].to_lowercase()
+    };
+    nombre(a) == nombre(b)
+}
+
 /// Un solo `*`, que no cruza carpetas.
 fn coincide(patron: &str, ruta: &str) -> bool {
     match patron.split_once('*') {
@@ -568,6 +578,15 @@ mod pruebas {
         }
         let firma = firma::firma(&fs::read_to_string(casa.join(CLAVE)).unwrap(), datos.as_bytes()).unwrap();
         fs::write(casa.join("lista.json"), serde_json::to_vec(&Sobre { datos, firma }).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn un_mod_del_servidor_lo_es_en_cualquier_version() {
+        use super::mismo_mod;
+        assert!(mismo_mod("mods/jefes-1.0.0.jar", "mods/jefes-1.0.2.jar"));
+        assert!(mismo_mod("mods/jefes-1.0.0.jar", "mods/Jefes-2.0-beta.jar"));
+        assert!(!mismo_mod("mods/jefes-1.0.0.jar", "mods/jefes-extra-1.0.0.jar"));
+        assert!(!mismo_mod("mods/vetas-1.0.0.jar", "config/vetas-1.0.0.jar"));
     }
 
     #[test]
