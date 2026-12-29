@@ -52,7 +52,7 @@ impl Mesa {
             s: Servicios { microsoft: u.clone(), xbox: u.clone(), xsts: u.clone(), minecraft: u },
             red: Red::default(),
         };
-        m.pon("/devicecode", 200, r#"{"user_code":"ABCD1234","device_code":"dd","interval":0,"expires_in":60}"#);
+        m.pon("/devicecode", 200, r#"{"user_code":"ABCD1234","device_code":"dd","verification_uri":"https://www.microsoft.com/link","interval":0,"expires_in":60}"#);
         m.pon("/token", 400, r#"{"error":"authorization_pending"}"#);
         m.pon("/token", 200, r#"{"access_token":"ms","refresh_token":"r1"}"#);
         m.pon("/user/authenticate", 200, r#"{"Token":"xbl"}"#);
@@ -73,7 +73,7 @@ impl Mesa {
     }
     fn entra(&self) -> anyhow::Result<Cuenta> {
         let c = pide_codigo(&self.red, &self.s)?;
-        assert_eq!(c.pagina, "https://www.microsoft.com/link?otc=ABCD1234");
+        assert_eq!(c.pagina, "https://www.microsoft.com/link");
         entra(&self.red, &self.s, &c, &self.rutas(), &AtomicBool::new(false))
     }
     /// Como si la sesión guardada tuviera estas horas.
@@ -163,7 +163,7 @@ fn explica_por_que_no_pudo_entrar() {
 fn se_puede_cancelar() {
     let m = Mesa::nueva();
     let c = pide_codigo(&m.red, &m.s).unwrap();
-    m.solo("/devicecode", 200, r#"{"user_code":"ABCD1234","device_code":"dd","interval":5,"expires_in":60}"#);
+    m.solo("/devicecode", 200, r#"{"user_code":"ABCD1234","device_code":"dd","verification_uri":"https://www.microsoft.com/link","interval":5,"expires_in":60}"#);
     let largo = pide_codigo(&m.red, &m.s).unwrap();
     drop(c);
     assert_eq!(falla(entra(&m.red, &m.s, &largo, &m.rutas(), &AtomicBool::new(true))), "Pausado.");

@@ -53,7 +53,6 @@ pub struct Cuenta {
 /// Lo que el jugador escribe en la página de Microsoft.
 pub struct Codigo {
     pub codigo: String,
-    /// Con el código ya puesto.
     pub pagina: String,
     secreto: String,
     cada: u64,
@@ -108,7 +107,9 @@ pub fn pide_codigo(red: &Red, s: &Servicios) -> Result<Codigo> {
         bail!("Microsoft mandó un código que no entiendo.");
     }
     Ok(Codigo {
-        pagina: format!("https://www.microsoft.com/link?otc={codigo}"),
+        // Sin el código en la dirección: Microsoft lo rechaza con "The
+        // application is a first party application".
+        pagina: texto(&v, "verification_uri")?,
         codigo,
         secreto: texto(&v, "device_code")?,
         cada: v["interval"].as_u64().unwrap_or(5),

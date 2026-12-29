@@ -306,8 +306,19 @@ export component Ventana inherits Window {
                 background: C.panel; border-radius: 6px;
                 VerticalLayout {
                     padding: 18px; spacing: 12px;
-                    T { text: "Si la página te pide un código, escribe este:"; font-size: 14px; color: C.suave; wrap: word-wrap; }
-                    T { text: root.codigo; font-size: 34px; font-weight: 700; letter-spacing: 3px; color: C.cian; accessible-role: text; }
+                    T { text: "Ya está copiado. Pégalo en la página con Ctrl+V:"; font-size: 14px; color: C.suave; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 14px;
+                        letras := TextInput {
+                            text: root.codigo; read-only: true; single-line: true;
+                            font-size: 34px; font-weight: 700; letter-spacing: 3px; color: C.cian;
+                            selection-background-color: transparent; selection-foreground-color: C.cian;
+                            accessible-role: text;
+                            function copia() { self.select-all(); self.copy(); }
+                            init => { self.copia(); }
+                        }
+                        Boton { horizontal-stretch: 0; texto: "Copiar"; pulsado => { letras.copia(); } }
+                    }
                     T { text: "No se lo pases a nadie. Tu contraseña la escribes solo en la página de Microsoft."; font-size: 14px; color: C.suave; wrap: word-wrap; }
                     HorizontalLayout {
                         alignment: start; spacing: 10px;

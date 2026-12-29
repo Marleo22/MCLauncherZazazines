@@ -789,7 +789,7 @@ fn entra(t: &Arc<Todo>) -> Result<Option<Cuenta>> {
             v.set_codigo(codigo.into());
             v.set_pagina_codigo(pagina.into());
             v.set_animo(Animo::Nada);
-            v.set_mensaje("Entra con tu cuenta de Minecraft en la página que se abrió. Solo se hace una vez.".into());
+            v.set_mensaje("Pega el código en la página que se abrió y entra con tu cuenta de Minecraft. Solo se hace una vez.".into());
             v.set_pantalla(0);
             v.set_estado(Estado::Entrando);
         });
