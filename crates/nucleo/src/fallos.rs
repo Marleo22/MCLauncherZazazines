@@ -662,7 +662,7 @@ mod pruebas {
             let p = Self {
                 _d: d,
                 r,
-                a: Ajustes { memoria_gb: 4, cerrar_al_jugar: true, graficos: Nivel::Equilibrado },
+                a: Ajustes { memoria_gb: 4, cerrar_al_jugar: true, graficos: Nivel::Equilibrado, directo: false },
                 e: Equipo { ram_gb: 16, hilos: 8, tarjeta: Some(Tarjeta { nombre: "NVIDIA GeForce GTX 1650".into(), mb: None }) },
                 m,
             };

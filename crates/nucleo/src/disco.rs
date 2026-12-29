@@ -43,6 +43,11 @@ pub fn cabe(r: &Rutas, p: &Plan, base: u64, forge: bool) -> Result<()> {
     revisa(necesita(p, base, forge, bajado), libre(&r.base))
 }
 
+/// Que quepan `bytes` en el disco de esa carpeta.
+pub fn alcanza(p: &Path, bytes: u64) -> Result<()> {
+    revisa(if bytes == 0 { 0 } else { bytes + HOLGURA }, libre(p))
+}
+
 /// Lo libre en el disco de esa carpeta. Si no se puede saber, no estorba.
 #[cfg(windows)]
 pub fn libre(p: &Path) -> Option<u64> {

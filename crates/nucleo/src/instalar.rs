@@ -2,7 +2,7 @@
 
 use crate::{
     ajustes::Ajustes,
-    disco,
+    directo, disco,
     descarga::Red,
     escribe_seguro, firma, importar,
     manifiesto::{Archivo, Manifiesto, Remoto},
@@ -47,6 +47,7 @@ pub enum Etapa {
     BajandoForge,
     /// El total son renglones del instalador, no bytes.
     Forge,
+    Minecraft,
     Perfil,
 }
 
@@ -109,11 +110,13 @@ impl Motor {
                 .is_file()
     }
 
-    pub fn al_dia(&self, m: &Manifiesto) -> Result<(bool, u64)> {
+    pub fn al_dia(&self, m: &Manifiesto, directo: bool) -> Result<(bool, u64)> {
         sincroniza::recupera(&self.rutas)?;
         let p = sincroniza::planea(m, &self.rutas, false)?;
         let base = importar::falta_base(m, &self.rutas, &self.carpetas);
-        let listo = p.vacio() && base.is_none() && self.forge_listo(m);
+        let listo = p.vacio() && base.is_none()
+            && self.forge_listo(m)
+            && (!directo || self.java_listo(m).is_some() && directo::listo(&self.minecraft, m, &self.rutas));
         Ok((listo, p.bytes() + base.map_or(0, |b| b.tamano)))
     }
 
@@ -126,7 +129,11 @@ impl Motor {
         aviso: &dyn Aviso,
     ) -> Result<Fin> {
         aviso.etapa(Etapa::Revisando, 0);
-        oficial::revisa(&self.minecraft)?;
+        if a.directo {
+            oficial::prepara(&self.minecraft)?;
+        } else {
+            oficial::revisa(&self.minecraft)?;
+        }
         sincroniza::recupera(&self.rutas)?;
         let plan = sincroniza::planea(m, &self.rutas, reparar)?;
         // Se decide antes de importar y se pone después: lo del jugador manda.
@@ -157,6 +164,14 @@ impl Motor {
         if forge {
             self.instala_forge(m, alto, aviso)?;
         }
+        if a.directo {
+            self.java(m, alto, aviso)?;
+            if reparar || !directo::listo(&self.minecraft, m, &self.rutas) {
+                aviso.etapa(Etapa::Revisando, 0);
+                let empieza = |n| aviso.etapa(Etapa::Minecraft, n);
+                directo::baja(&self.minecraft, m, &self.rutas, &self.red, reparar, alto, &empieza, &av)?;
+            }
+        }
         aviso.etapa(Etapa::Cambiando, 0);
         sincroniza::aplica(m, &plan, &self.rutas)?;
         aviso.etapa(Etapa::Perfil, 0);
@@ -165,10 +180,7 @@ impl Motor {
     }
 
     fn instala_forge(&self, m: &Manifiesto, alto: &AtomicBool, aviso: &dyn Aviso) -> Result<()> {
-        let java = match oficial::javas(&self.minecraft).into_iter().find(|j| j.is_file()) {
-            Some(j) => j,
-            None => self.java_propio(&m.java, alto, aviso)?,
-        };
+        let java = self.java(m, alto, aviso)?;
         let taller = self.rutas.base.join("forge");
         aviso.etapa(Etapa::BajandoForge, m.instalador.tamano);
         let i = &m.instalador;
@@ -216,11 +228,21 @@ impl Motor {
         Ok(())
     }
 
+    /// El del launcher oficial o el que ya bajamos.
+    pub fn java_listo(&self, m: &Manifiesto) -> Option<PathBuf> {
+        oficial::javas(&self.minecraft).into_iter().find(|j| j.is_file()).or_else(|| busca_java(&self.casa_java(&m.java)))
+    }
+
+    fn casa_java(&self, z: &Remoto) -> PathBuf {
+        self.rutas.java().join(&z.sha256[..12])
+    }
+
+    fn java(&self, m: &Manifiesto, alto: &AtomicBool, aviso: &dyn Aviso) -> Result<PathBuf> {
+        self.java_listo(m).map_or_else(|| self.java_propio(&m.java, alto, aviso), Ok)
+    }
+
     fn java_propio(&self, z: &Remoto, alto: &AtomicBool, aviso: &dyn Aviso) -> Result<PathBuf> {
-        let casa = self.rutas.java().join(&z.sha256[..12]);
-        if let Some(j) = busca_java(&casa) {
-            return Ok(j);
-        }
+        let casa = self.casa_java(z);
         aviso.etapa(Etapa::Java, z.tamano);
         let zip = self
             .red

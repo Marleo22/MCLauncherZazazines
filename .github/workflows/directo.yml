@@ -1,0 +1,59 @@
+name: Abrir directo
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  abrir:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Instalar y abrir Minecraft sin el launcher oficial
+        shell: pwsh
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Sin tarjeta de video: Mesa dibuja con el procesador.
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          $pc = "$env:RUNNER_TEMP\pc"; mkdir $pc | Out-Null
+          Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/actualizacion.json" -OutFile "$pc\lista.json"
+          gh release download -R pal1000/mesa-dist-win -p 'mesa3d-*-release-msvc.7z' -O "$pc\mesa.7z"
+          7z x "$pc\mesa.7z" "-o$pc\mesa" | Out-Null
+          $env:ZAZA_LISTA = "$pc\lista.json"; $env:ZAZA_PC = $pc
+          $env:APPDATA = "$pc\Ro aming"; $env:LOCALAPPDATA = "$pc\Local"
+          cargo test --locked -p zaza-nucleo --test directo --no-run
+          # El Java llega a media prueba: se le pone Mesa al lado en cuanto está.
+          $capturas = Start-Job -ArgumentList $pc, "$pwd" {
+            param($pc, $aqui)
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            for ($i = 0; $i -lt 200; $i++) {
+              Start-Sleep 5
+              foreach ($j in Get-ChildItem "$pc\Zaza launcher\java" -Recurse -Filter javaw.exe -ErrorAction SilentlyContinue) {
+                if ($j.FullName -notlike '*\abriendo\*' -and -not (Test-Path "$($j.DirectoryName)\opengl32.dll")) {
+                  Copy-Item "$pc\mesa\x64\*.dll" $j.DirectoryName -ErrorAction SilentlyContinue
+                }
+              }
+              if (Get-Process javaw -ErrorAction SilentlyContinue) {
+                $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+                $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+                [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
+                $b.Save("$aqui\juego.png")
+              }
+            }
+          }
+          cargo test --locked -p zaza-nucleo --test directo -- --ignored --nocapture
+          $r = $LASTEXITCODE
+          Stop-Job $capturas
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: juego
+          path: |
+            juego.png
+            ${{ runner.temp }}/pc/Zaza launcher/juego/logs/latest.log
+            ${{ runner.temp }}/pc/Zaza launcher/juego/crash-reports
+            ${{ runner.temp }}/pc/Zaza launcher/forge/instalacion.log

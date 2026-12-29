@@ -136,7 +136,7 @@ impl Mesa {
     }
     fn corre(&self, reparar: bool) -> anyhow::Result<Fin> {
         let (m, _) = self.m.consulta()?;
-        self.m.actualiza(&m, &Ajustes { memoria_gb: 6, cerrar_al_jugar: true, graficos: Nivel::Completo }, reparar, &AtomicBool::new(false), &Mira::default())
+        self.m.actualiza(&m, &Ajustes { memoria_gb: 6, cerrar_al_jugar: true, graficos: Nivel::Completo, directo: false }, reparar, &AtomicBool::new(false), &Mira::default())
     }
     fn lee(&self, r: &str) -> Option<String> {
         fs::read_to_string(self.m.rutas.juego().join(r)).ok()
@@ -165,13 +165,13 @@ fn baja_solo_lo_que_cambia_y_respeta_lo_del_jugador() {
 
     t.s.pedidos.lock().unwrap().clear();
     let m = t.publica(vec![a, b2, c, op]);
-    assert_eq!(t.m.al_dia(&m).unwrap(), (false, 5));
+    assert_eq!(t.m.al_dia(&m, false).unwrap(), (false, 5));
     t.corre(false).unwrap();
     assert_eq!(t.s.pedidos.lock().unwrap().iter().filter(|p| p.len() > 60).count(), 2);
     assert_eq!(t.lee("mods/b.jar").unwrap(), "B22");
     assert_eq!(t.lee("mods/c.jar").unwrap(), "C1");
     assert_eq!(t.lee("options.txt").unwrap(), "mis controles");
-    assert!(t.m.al_dia(&m).unwrap().0);
+    assert!(t.m.al_dia(&m, false).unwrap().0);
 
     // Se quita lo que ya no está en la lista, nunca lo que puso el jugador.
     t.publica(vec![]);
@@ -317,7 +317,7 @@ fn reparar_encuentra_un_mod_cambiado_sin_que_se_note() {
     let f = fs::metadata(&p).unwrap().modified().unwrap();
     fs::write(&p, "XX").unwrap();
     fs::File::options().write(true).open(&p).unwrap().set_modified(f).unwrap();
-    assert!(t.m.al_dia(&m).unwrap().0);
+    assert!(t.m.al_dia(&m, false).unwrap().0);
     assert!(!sincroniza::planea(&m, &t.m.rutas, true).unwrap().vacio());
 }
 
@@ -441,7 +441,7 @@ fn quien_no_tiene_el_modpack_recibe_sus_configuraciones() {
     ]);
     t.base = Some(t.s.pon("/modpack.zip", &zip));
     let m = t.publica(vec![a.clone()]);
-    let (listo, bytes) = t.m.al_dia(&m).unwrap();
+    let (listo, bytes) = t.m.al_dia(&m, false).unwrap();
     assert!(!listo && bytes == zip.len() as u64);
     t.corre(false).unwrap();
     assert_eq!(t.lee("config/a.toml").unwrap(), "del modpack");
@@ -452,7 +452,7 @@ fn quien_no_tiene_el_modpack_recibe_sus_configuraciones() {
         assert!(t.lee(no).is_none(), "{no}");
     }
     assert_eq!(t.lee("menu.jpg").unwrap(), "fondo");
-    assert!(t.m.al_dia(&m).unwrap().0);
+    assert!(t.m.al_dia(&m, false).unwrap().0);
     // Una sola vez: después las configuraciones son del jugador.
     t.pon("config/a.toml", "cambiado por el jugador");
     let m = t.publica(vec![a]);
@@ -461,7 +461,7 @@ fn quien_no_tiene_el_modpack_recibe_sus_configuraciones() {
     // Quien lo puso con la 0.1.5 recibe las imágenes sin perder sus cambios.
     fs::write(t.m.rutas.base.join("modpack"), "").unwrap();
     fs::remove_file(t.m.rutas.juego().join("menu.jpg")).unwrap();
-    assert!(!t.m.al_dia(&m).unwrap().0);
+    assert!(!t.m.al_dia(&m, false).unwrap().0);
     t.corre(false).unwrap();
     assert_eq!(t.lee("menu.jpg").unwrap(), "fondo");
     assert_eq!(t.lee("config/a.toml").unwrap(), "cambiado por el jugador");
@@ -481,7 +481,7 @@ fn quien_ya_tenia_el_modpack_conserva_lo_suyo() {
     let m = t.publica(vec![a]);
     t.corre(false).unwrap();
     assert_eq!(t.lee("config/a.toml").unwrap(), "mio");
-    assert!(t.m.al_dia(&m).unwrap().0);
+    assert!(t.m.al_dia(&m, false).unwrap().0);
 }
 
 #[test]

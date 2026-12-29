@@ -16,11 +16,13 @@ pub struct Ajustes {
     pub memoria_gb: u32,
     pub cerrar_al_jugar: bool,
     pub graficos: Nivel,
+    /// Abrir Minecraft sin pasar por el launcher oficial.
+    pub directo: bool,
 }
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Self { memoria_gb: recomendada(memoria_total_gb()), cerrar_al_jugar: true, graficos: Equipo::mira().nivel() }
+        Self { memoria_gb: recomendada(memoria_total_gb()), cerrar_al_jugar: true, graficos: Equipo::mira().nivel(), directo: true }
     }
 }
 

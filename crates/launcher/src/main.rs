@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use zaza_nucleo::{
     ajustes::{consejo, memoria_total_gb, recomendada, tope, Ajustes, MEMORIA_MIN},
+    cuenta::{self, Cuenta, Servicios, Vencida},
     descarga::Red,
+    directo,
     equipo::{Equipo, Nivel},
     fallos::{self, Arreglo, Contexto, Fallo},
     graficos,
@@ -49,6 +51,9 @@ struct Todo {
     guiando: AtomicBool,
     /// Cambia para que el vigilante anterior termine.
     vigia: AtomicUsize,
+    servicios: Servicios,
+    /// Al entrar con la cuenta, prefirió el launcher oficial.
+    mejor_oficial: AtomicBool,
 }
 
 /// Con esto se abre el launcher nuevo después de cambiarse.
@@ -139,8 +144,11 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
         ventana: d,
         guiando: AtomicBool::new(false),
         vigia: AtomicUsize::new(0),
+        servicios: Servicios::default(),
+        mejor_oficial: AtomicBool::new(false),
     });
     let guardados = t.ajustes.lock().unwrap().clone();
+    v.set_cuenta(Cuenta::lee(&t.motor.rutas).map(|c| c.nombre).unwrap_or_default().into());
     pinta_borrador(v, &t, guardados);
 
     v.on_principal({
@@ -200,9 +208,44 @@ fn prepara(v: &Ventana) -> Result<Option<std::fs::File>> {
             pinta_borrador(&v, &t, Ajustes { graficos: NIVELES[n.clamp(0, 2) as usize], ..borrador(&v) });
         }
     });
+    v.on_cambia_directo({
+        let t = t.clone();
+        move || {
+            let Some(v) = t.ventana.upgrade() else { return };
+            let a = borrador(&v);
+            pinta_borrador(&v, &t, Ajustes { directo: !a.directo, ..a });
+        }
+    });
+    v.on_salir_cuenta({
+        let t = t.clone();
+        move || {
+            let Some(v) = t.ventana.upgrade() else { return };
+            match Cuenta::olvida(&t.motor.rutas) {
+                Ok(()) => v.set_cuenta("".into()),
+                Err(e) => {
+                    v.set_aviso_ajustes(format!("No se pudo quitar la cuenta: {e}").into());
+                    v.set_aviso_malo(true);
+                }
+            }
+        }
+    });
+    v.on_usar_oficial({
+        let t = t.clone();
+        move || {
+            t.mejor_oficial.store(true, Relaxed);
+            t.alto.store(true, Relaxed);
+        }
+    });
     v.on_guardar({
         let t = t.clone();
-        move || guarda_ajustes(&t)
+        move || {
+            let antes = t.ajustes.lock().unwrap().directo;
+            guarda_ajustes(&t);
+            // Abrir directo pide archivos que quizá falten.
+            if t.ajustes.lock().unwrap().directo != antes {
+                revisa(&t);
+            }
+        }
     });
     v.on_ver_fallo({
         let t = t.clone();
@@ -234,6 +277,7 @@ fn borrador(v: &Ventana) -> Ajustes {
         memoria_gb: v.get_memoria() as u32,
         cerrar_al_jugar: v.get_cerrar_al_jugar(),
         graficos: NIVELES[v.get_graficos().clamp(0, 2) as usize],
+        directo: v.get_directo(),
     }
 }
 
@@ -244,6 +288,7 @@ fn pinta_borrador(v: &Ventana, t: &Todo, a: Ajustes) {
     v.set_memoria_recomendada(recomendada(total) as i32);
     v.set_consejo(consejo(a.memoria_gb, total).into());
     v.set_cerrar_al_jugar(a.cerrar_al_jugar);
+    v.set_directo(a.directo);
     let cual = |n| NIVELES.iter().position(|x| *x == n).unwrap_or(2) as i32;
     v.set_graficos(cual(a.graficos));
     v.set_graficos_recomendados(cual(t.equipo.nivel()));
@@ -455,7 +500,7 @@ fn sigue(t: &Arc<Todo>) {
 /// Dice cómo está el juego y qué toca hacer. Con `launcher`, primero se pide
 /// actualizar el launcher.
 fn ensena(t: &Arc<Todo>, m: Manifiesto, en_linea: bool, launcher: bool, antes: &str) -> Result<()> {
-    let (listo, bytes) = t.motor.al_dia(&m)?;
+    let (listo, bytes) = t.motor.al_dia(&m, t.ajustes.lock().unwrap().directo)?;
     let nuevo = sincroniza::Estado::lee(&t.motor.rutas).version.is_empty();
     let mensaje = match (listo, en_linea) {
         (true, true) => "Todo al día. ¡A jugar!".to_string(),
@@ -480,7 +525,7 @@ fn ensena(t: &Arc<Todo>, m: Manifiesto, en_linea: bool, launcher: bool, antes: &
     // Abrieron el launcher otra vez con el juego puesto.
     let jugando = listo && !oficial::Procesos::default().mira(&t.motor.rutas.juego()).juego.is_empty();
     if jugando {
-        acompana(t, vec![]);
+        acompana(t, vec![], None, false);
     } else if let Some(f) = con_contexto(t, |c| fallos::nuevo(c)) {
         let u = t.clone();
         pinta(t, move |v| pinta_fallo(v, &u, f, false));
@@ -579,6 +624,7 @@ impl Aviso for Pantalla {
             Etapa::Java => "Bajando Java 17",
             Etapa::BajandoForge => "Bajando Forge",
             Etapa::Forge => "Instalando Forge, tarda un poco",
+            Etapa::Minecraft => "Bajando Minecraft",
             Etapa::Perfil => "Preparando el perfil",
         };
         let lleno = matches!(e, Etapa::Cambiando | Etapa::Perfil);
@@ -610,6 +656,18 @@ fn actualiza(t: &Arc<Todo>, reparar: bool) {
     }
     trabaja(t, move |t| {
         let m = t.lista.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("Falta la lista."))?;
+        // La cuenta va primero: así después se puede dejar solo.
+        if !reparar && t.ajustes.lock().unwrap().directo && Cuenta::lee(&t.motor.rutas).is_none() {
+            if let Err(e) = entra(t) {
+                pinta(t, |v| v.set_animo(Animo::Nada));
+                return ensena(t, m, true, false, &format!("{e:#} "));
+            }
+            pinta(t, |v| {
+                v.set_estado(Estado::Trabajando);
+                v.set_animo(Animo::Corre);
+                v.set_mensaje("Puedes dejarlo solo. Tus controles, mapas y ajustes no se tocan.".into());
+            });
+        }
         let a = t.ajustes.lock().unwrap().clone();
         let p = Pantalla {
             t: t.clone(),
@@ -720,11 +778,69 @@ fn juega(t: &Arc<Todo>) {
     });
 }
 
+/// Enseña el código, abre la página de Microsoft y espera. Regresa `None` si
+/// prefirió el launcher oficial.
+fn entra(t: &Arc<Todo>) -> Result<Option<Cuenta>> {
+    t.mejor_oficial.store(false, Relaxed);
+    let r = (|| {
+        let c = cuenta::pide_codigo(&t.motor.red, &t.servicios)?;
+        let (codigo, pagina) = (c.codigo.clone(), c.pagina.clone());
+        pinta(t, move |v| {
+            v.set_codigo(codigo.into());
+            v.set_pagina_codigo(pagina.into());
+            v.set_animo(Animo::Nada);
+            v.set_mensaje("Entra con tu cuenta de Minecraft en la página que se abrió. Solo se hace una vez.".into());
+            v.set_pantalla(0);
+            v.set_estado(Estado::Entrando);
+        });
+        let _ = open::that_detached(&c.pagina);
+        cuenta::entra(&t.motor.red, &t.servicios, &c, &t.motor.rutas, &t.alto)
+    })();
+    if t.mejor_oficial.swap(false, Relaxed) {
+        t.alto.store(false, Relaxed);
+        let mut a = t.ajustes.lock().unwrap().clone();
+        a.directo = false;
+        a.guarda(&t.motor.rutas)?;
+        *t.ajustes.lock().unwrap() = a.clone();
+        let u = t.clone();
+        pinta(t, move |v| pinta_borrador(v, &u, a));
+        return Ok(None);
+    }
+    if t.alto.swap(false, Relaxed) {
+        anyhow::bail!("No entraste con tu cuenta.");
+    }
+    let c = r?;
+    let nombre = c.nombre.clone();
+    pinta(t, move |v| {
+        v.set_cuenta(nombre.into());
+        // El navegador quedó encima.
+        v.window().with_winit_window(|w| w.focus_window());
+    });
+    Ok(Some(c))
+}
+
+/// La cuenta lista para jugar; si hace falta, se pide entrar.
+fn sesion(t: &Arc<Todo>) -> Result<Option<Cuenta>> {
+    let Some(c) = Cuenta::lee(&t.motor.rutas) else { return entra(t) };
+    match cuenta::renueva(&t.motor.red, &t.servicios, c, &t.motor.rutas) {
+        Ok(c) => Ok(Some(c)),
+        Err(e) if e.is::<Vencida>() => entra(t),
+        Err(e) => Err(e.context("No pude abrir tu sesión. En Ajustes puedes apagar \"Abrir Minecraft directo\" mientras tanto")),
+    }
+}
+
 /// El botón dice "Jugando" hasta que se cierra Minecraft.
-fn acompana(t: &Arc<Todo>, antes: Vec<u32>) {
+/// Con `mio`, el juego lo abrimos nosotros. Con `cierra`, el launcher se va
+/// cuando Minecraft ya se ve: si falla antes, todavía puede avisar.
+fn acompana(t: &Arc<Todo>, antes: Vec<u32>, mio: Option<u32>, cierra: bool) {
     let t = t.clone();
     std::thread::spawn(move || {
-        let no_abrio = partida::espera(&t.motor.rutas.juego(), &antes, || {
+        let no_abrio = partida::espera(&t.motor.rutas.juego(), &antes, mio, || {
+            if cierra {
+                let _ = slint::invoke_from_event_loop(|| {
+                    let _ = slint::quit_event_loop();
+                });
+            }
             pinta(&t, |v| v.set_mensaje("Minecraft está abierto. ¡Suerte con los jefes!".into()));
         });
         pinta(&t, |v| {
@@ -750,6 +866,22 @@ fn acompana(t: &Arc<Todo>, antes: Vec<u32>) {
 /// Si no se puede abrir, el juego sigue al día: solo se avisa y el botón
 /// queda en "Jugar".
 fn abre_el_juego(t: &Arc<Todo>) {
+    if t.ajustes.lock().unwrap().directo {
+        match abre_directo(t) {
+            Ok(true) => return,
+            // Prefirió el launcher oficial.
+            Ok(false) => {}
+            Err(e) => {
+                let m = format!("{e:#}");
+                pinta(t, move |v| {
+                    v.set_mensaje(m.into());
+                    v.set_animo(Animo::Nada);
+                    v.set_estado(Estado::Listo);
+                });
+                return;
+            }
+        }
+    }
     let mut antes = vec![];
     let abierto = (|| {
         let m = t.lista.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("Falta la lista."))?;
@@ -780,7 +912,7 @@ fn abre_el_juego(t: &Arc<Todo>) {
                 v.set_mensaje("Se abrió Minecraft. Elige el perfil zazazines y dale a Jugar.".into());
                 v.set_estado(Estado::Jugando);
             });
-            acompana(t, antes);
+            acompana(t, antes, None, false);
             return;
         }
         Err(e) => format!("{e:#}"),
@@ -789,4 +921,28 @@ fn abre_el_juego(t: &Arc<Todo>) {
         v.set_mensaje(mensaje.into());
         v.set_estado(Estado::Listo);
     });
+}
+
+/// Regresa `false` si toca usar el launcher oficial.
+fn abre_directo(t: &Arc<Todo>) -> Result<bool> {
+    let m = t.lista.lock().unwrap().clone().ok_or_else(|| anyhow::anyhow!("Falta la lista."))?;
+    let Some(c) = sesion(t)? else { return Ok(false) };
+    let (a, r) = (t.ajustes.lock().unwrap().clone(), &t.motor.rutas);
+    if !oficial::Procesos::default().mira(&r.juego()).juego.is_empty() {
+        anyhow::bail!("Minecraft ya está abierto. Si no lo ves, espera a que termine de cerrarse y toca Jugar otra vez.");
+    }
+    let java = t.motor.java_listo(&m).ok_or_else(|| anyhow::anyhow!("Falta Java. Toca Reparar archivos del juego en Ajustes."))?;
+    // Si no se pudo, se juega igual.
+    let _ = graficos::pon(r, a.graficos);
+    let mut hijo = directo::abre(&t.motor.minecraft, &m, r, &a, &c, &java)?;
+    let pid = hijo.id();
+    std::thread::spawn(move || hijo.wait());
+    let nombre = c.nombre;
+    pinta(t, move |v| {
+        v.set_animo(Animo::Nada);
+        v.set_mensaje(format!("Abriendo Minecraft como {nombre}. Tarda un poco en aparecer.").into());
+        v.set_estado(Estado::Jugando);
+    });
+    acompana(t, vec![], Some(pid), a.cerrar_al_jugar);
+    Ok(true)
 }

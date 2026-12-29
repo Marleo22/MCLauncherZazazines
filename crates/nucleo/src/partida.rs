@@ -49,15 +49,18 @@ impl Cuenta {
 }
 
 /// Espera a que termine la partida. `antes` son los juegos que ya estaban
-/// abiertos: uno que se quedó cerrándose no cuenta. Avisa cuando el juego abre.
+/// abiertos: uno que se quedó cerrándose no cuenta. `mio` es el que abrimos
+/// nosotros, si no fue el launcher oficial. Avisa cuando el juego se ve.
 /// Devuelve si el juego empezó pero se cerró sin enseñar su ventana.
-pub fn espera(carpeta: &Path, antes: &[u32], abrio: impl FnOnce()) -> bool {
+pub fn espera(carpeta: &Path, antes: &[u32], mio: Option<u32>, abrio: impl FnOnce()) -> bool {
     let (mut p, mut c, empezo) = (Procesos::default(), Cuenta::default(), Instant::now());
-    let (mut mios, mut abrio) = (vec![], Some(abrio));
+    let (mut mios, mut abrio) = (Vec::from_iter(mio), Some(abrio));
+    // Aunque truene antes de la primera mirada, sí hubo juego.
+    c.vio_juego = mio.is_some();
     loop {
         let mut v = Vista::default();
         // Con el juego abierto solo se mira ese proceso: no le quita nada.
-        if mios.is_empty() {
+        if mios.is_empty() && mio.is_none() {
             let a = p.mira(carpeta);
             v.launcher = a.launcher;
             mios = a.juego.into_iter().filter(|j| !antes.contains(j)).collect();
@@ -66,7 +69,7 @@ pub fn espera(carpeta: &Path, antes: &[u32], abrio: impl FnOnce()) -> bool {
         }
         v.juego = !mios.is_empty();
         v.ventana = con_ventana(&mios);
-        if v.juego {
+        if v.juego && v.ventana != Some(false) {
             if let Some(f) = abrio.take() {
                 f();
             }

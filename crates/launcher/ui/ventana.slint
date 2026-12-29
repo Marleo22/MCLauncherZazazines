@@ -19,7 +19,7 @@ global C {
     out property <color> verde: #4ED68A;
 }
 
-export enum Estado { revisando, pendiente, listo, trabajando, abriendo, jugando, faltan, error, launcher, cambiando }
+export enum Estado { revisando, pendiente, listo, trabajando, abriendo, jugando, faltan, error, launcher, cambiando, entrando }
 export enum Animo { nada, corre, come, cae, duerme }
 export struct Falta { nombre: string, pagina: string, listo: bool, ahora: bool }
 export struct Noticia { titulo: string, texto: string, fecha: string }
@@ -249,6 +249,14 @@ export component Ventana inherits Window {
     callback abrir(string);
     callback elige-memoria(int);
     callback cambia-cerrar();
+    in property <bool> directo: true;
+    callback cambia-directo();
+    // Vacía si no ha entrado.
+    in property <string> cuenta;
+    callback salir-cuenta();
+    in property <string> codigo;
+    in property <string> pagina-codigo;
+    callback usar-oficial();
     callback elige-graficos(int);
     callback guardar();
     // Lo de "Algo falló".
@@ -271,7 +279,7 @@ export component Ventana inherits Window {
     init => { Palette.color-scheme = ColorScheme.dark; }
 
     property <length> util: self.width - 76px;
-    property <bool> ocupado: estado == Estado.trabajando || estado == Estado.revisando || estado == Estado.abriendo || estado == Estado.jugando || estado == Estado.cambiando;
+    property <bool> ocupado: estado == Estado.trabajando || estado == Estado.revisando || estado == Estado.abriendo || estado == Estado.jugando || estado == Estado.cambiando || estado == Estado.entrando;
 
     // Inicio
     if pantalla == 0: Rectangle {
@@ -294,7 +302,22 @@ export component Ventana inherits Window {
             }
             T { text: root.mensaje; font-size: 16px; wrap: word-wrap; accessible-role: text; }
             if root.animo != Animo.nada: HorizontalLayout { alignment: start; Carrera { animo: root.animo; valor: root.avance; } }
-            if root.estado != Estado.trabajando: HorizontalLayout {
+            if root.estado == Estado.entrando: Rectangle {
+                background: C.panel; border-radius: 6px;
+                VerticalLayout {
+                    padding: 18px; spacing: 12px;
+                    T { text: "Si la página te pide un código, escribe este:"; font-size: 14px; color: C.suave; wrap: word-wrap; }
+                    T { text: root.codigo; font-size: 34px; font-weight: 700; letter-spacing: 3px; color: C.cian; accessible-role: text; }
+                    T { text: "No se lo pases a nadie. Tu contraseña la escribes solo en la página de Microsoft."; font-size: 14px; color: C.suave; wrap: word-wrap; }
+                    HorizontalLayout {
+                        alignment: start; spacing: 10px;
+                        Boton { texto: "Abrir la página otra vez"; fuerte: true; pulsado => { root.abrir(root.pagina-codigo); } }
+                        Boton { texto: "Cancelar"; pulsado => { root.pausar(); } }
+                    }
+                    HorizontalLayout { alignment: start; Boton { texto: "Mejor usar el launcher oficial"; pulsado => { root.usar-oficial(); } } }
+                }
+            }
+            if root.estado != Estado.trabajando && root.estado != Estado.entrando: HorizontalLayout {
                 alignment: start;
                 Boton {
                     grande: true;
@@ -320,7 +343,7 @@ export component Ventana inherits Window {
                 }
                 HorizontalLayout { alignment: start; Boton { texto: "Pausar"; pulsado => { root.pausar(); } } }
             }
-            if root.version != "": T { text: root.version; font-size: 13px; color: C.suave; }
+            if root.version != "" && root.estado != Estado.entrando: T { text: root.version; font-size: 13px; color: C.suave; }
         }
 
         if root.estado == Estado.faltan: Rectangle {
@@ -362,7 +385,7 @@ export component Ventana inherits Window {
                 VerticalLayout { alignment: center; Boton { texto: "Ver cómo arreglarlo"; fuerte: true; pulsado => { root.ver-fallo(); } } }
             }
         }
-        if root.estado != Estado.faltan && root.novedades.length > 0 && (!root.hay-fallo || root.ocupado): VerticalLayout {
+        if root.estado != Estado.faltan && root.estado != Estado.entrando && root.novedades.length > 0 && (!root.hay-fallo || root.ocupado): VerticalLayout {
             x: 32px; width: parent.width - 64px;
             y: parent.height - self.height - 28px;
             height: self.preferred-height;
@@ -463,6 +486,30 @@ export component Ventana inherits Window {
                             }
                         }
                         T { text: root.consejo-graficos; font-size: 14px; color: C.suave; wrap: word-wrap; }
+                    }
+                }
+                Rectangle {
+                    background: C.panel; border-radius: 6px;
+                    VerticalLayout {
+                        padding: 16px; spacing: 14px;
+                        HorizontalLayout {
+                            spacing: 16px;
+                            VerticalLayout {
+                                spacing: 3px; horizontal-stretch: 1;
+                                T { text: "Abrir Minecraft directo"; font-weight: 600; font-size: 16px; }
+                                T { text: "Apagado, se usa el launcher oficial."; font-size: 14px; color: C.suave; }
+                            }
+                            VerticalLayout { alignment: center; Interruptor { nombre: "Abrir Minecraft directo"; si: root.directo; cambia => { root.cambia-directo(); } } }
+                        }
+                        if root.directo: HorizontalLayout {
+                            spacing: 16px;
+                            VerticalLayout {
+                                spacing: 3px; horizontal-stretch: 1; alignment: center;
+                                T { text: root.cuenta == "" ? "Sin cuenta" : root.cuenta; font-weight: 600; font-size: 16px; overflow: elide; }
+                                T { text: root.cuenta == "" ? "Se pide al tocar Jugar, una sola vez." : "Tu cuenta de Minecraft en esta PC."; font-size: 14px; color: C.suave; }
+                            }
+                            if root.cuenta != "": VerticalLayout { alignment: center; Boton { texto: "Cambiar cuenta"; activo: !root.ocupado; pulsado => { root.salir-cuenta(); } } }
+                        }
                     }
                 }
                 Rectangle {

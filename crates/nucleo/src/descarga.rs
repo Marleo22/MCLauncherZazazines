@@ -44,11 +44,39 @@ pub fn huella(ruta: &Path) -> Result<String> {
     }
 }
 
+/// La que usa Mojang.
+pub fn huella_mojang(ruta: &Path) -> Result<String> {
+    Ok(hex(&sha1::Sha1::digest(fs::read(ruta)?)))
+}
+
 pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// Estado y cuerpo. Un cuerpo que no es JSON queda en `Null`.
+fn responde(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<(u16, serde_json::Value)> {
+    let mut r = r.map_err(|_| anyhow!("No pude conectarme. Revisa tu internet."))?;
+    let b = r.body_mut().with_config().limit(4 << 20).read_to_vec().context("Se cortó la conexión.")?;
+    Ok((r.status().as_u16(), serde_json::from_slice(&b).unwrap_or_default()))
+}
+
 impl Red {
+    pub fn formulario(&self, url: &str, datos: &[(&str, &str)]) -> Result<(u16, serde_json::Value)> {
+        crate::manifiesto::revisa_url(url)?;
+        responde(self.agente.post(url).header("Accept", "application/json").send_form(datos.iter().copied()))
+    }
+
+    pub fn json(&self, url: &str, datos: &serde_json::Value) -> Result<(u16, serde_json::Value)> {
+        crate::manifiesto::revisa_url(url)?;
+        let p = self.agente.post(url).header("Accept", "application/json").header("Content-Type", "application/json");
+        responde(p.send(&serde_json::to_vec(datos)?[..]))
+    }
+
+    pub fn con_sesion(&self, url: &str, sesion: &str) -> Result<(u16, serde_json::Value)> {
+        crate::manifiesto::revisa_url(url)?;
+        responde(self.agente.get(url).header("Authorization", format!("Bearer {sesion}")).call())
+    }
+
     /// Para archivos chicos, como el manifiesto.
     pub fn trae(&self, url: &str, limite: u64) -> Result<Vec<u8>> {
         crate::manifiesto::revisa_url(url)?;
@@ -57,6 +85,26 @@ impl Red {
             bail!("El sitio de actualizaciones respondió {}.", r.status().as_u16());
         }
         Ok(r.body_mut().with_config().limit(limite).read_to_vec()?)
+    }
+
+    /// Archivos de Minecraft, que se comprueban con sha1. Con `tamano` 0 no se
+    /// conoce de antemano.
+    pub fn trae_mojang(&self, url: &str, sha1: &str, tamano: u64, alto: &AtomicBool) -> Result<Vec<u8>> {
+        let mut error = anyhow!("No se pudo descargar.");
+        for intento in 0..5u32 {
+            if intento > 0 {
+                std::thread::sleep(Duration::from_millis(300 << intento));
+            }
+            if alto.load(Ordering::Relaxed) {
+                bail!("Pausado.");
+            }
+            match self.trae(url, if tamano == 0 { 8 << 20 } else { tamano + 1 }) {
+                Ok(d) if hex(&sha1::Sha1::digest(&d)) == sha1 => return Ok(d),
+                Ok(_) => error = anyhow!("Un archivo llegó dañado."),
+                Err(e) => error = e,
+            }
+        }
+        Err(error)
     }
 
     /// Baja a `carpeta/<huella>` y devuelve esa ruta. `avance` recibe bytes

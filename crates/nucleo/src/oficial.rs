@@ -32,6 +32,15 @@ pub fn revisa(mc: &Path) -> Result<()> {
     Ok(())
 }
 
+/// El instalador de Forge pide la lista de perfiles aunque no se use el
+/// launcher oficial. Si no hay, se deja una vacía.
+pub fn prepara(mc: &Path) -> Result<()> {
+    if listas(mc).is_empty() {
+        escribe_seguro(&mc.join("launcher_profiles.json"), br#"{"profiles":{},"settings":{},"version":3}"#)?;
+    }
+    Ok(())
+}
+
 /// Qué hay abierto ahora mismo.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Abiertos {
@@ -173,7 +182,7 @@ pub fn pon_perfil(mc: &Path, m: &Manifiesto, a: &Ajustes, r: &Rutas, ahora: &str
 }
 
 /// Los mismos ajustes que usa Mojang, cambiando solo la memoria.
-fn java_args(gb: u32) -> String {
+pub fn java_args(gb: u32) -> String {
     format!(
         "-Xmx{gb}G -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:G1NewSizePercent=20 \
          -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M"

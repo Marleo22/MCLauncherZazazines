@@ -2,7 +2,9 @@
 //! actualizar los archivos, instalar Forge y preparar el launcher oficial.
 
 pub mod ajustes;
+pub mod cuenta;
 pub mod descarga;
+pub mod directo;
 pub mod disco;
 pub mod equipo;
 pub mod fallos;
