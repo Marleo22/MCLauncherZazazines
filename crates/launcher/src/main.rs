@@ -505,7 +505,7 @@ fn ensena(t: &Arc<Todo>, m: Manifiesto, en_linea: bool, launcher: bool, antes: &
     let mensaje = match (listo, en_linea) {
         (true, true) => "Todo al día. ¡A jugar!".to_string(),
         (true, false) => "Sin conexión con las actualizaciones. Puedes jugar con lo que tienes.".into(),
-        (false, _) if nuevo => format!("Primera vez: se prepara todo el juego, {} de mods.", megas(bytes)),
+        (false, _) if nuevo => format!("Primera vez: se prepara todo el juego. Son {} de mods, más lo que falte de Minecraft.", megas(bytes)),
         (false, _) if bytes == 0 => "Hay un cambio pequeño por aplicar.".into(),
         _ => format!("Hay una actualización de {}. Solo se baja lo que cambió.", megas(bytes)),
     };

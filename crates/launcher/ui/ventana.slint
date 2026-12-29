@@ -497,7 +497,7 @@ export component Ventana inherits Window {
                             VerticalLayout {
                                 spacing: 3px; horizontal-stretch: 1;
                                 T { text: "Abrir Minecraft directo"; font-weight: 600; font-size: 16px; }
-                                T { text: "Apagado, se usa el launcher oficial."; font-size: 14px; color: C.suave; }
+                                T { text: "Si lo apagas, se usa el launcher oficial."; font-size: 14px; color: C.suave; }
                             }
                             VerticalLayout { alignment: center; Interruptor { nombre: "Abrir Minecraft directo"; si: root.directo; cambia => { root.cambia-directo(); } } }
                         }

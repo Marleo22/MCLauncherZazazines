@@ -284,6 +284,7 @@ fn llena(s: &str, v: &HashMap<&str, String>) -> Result<String> {
 pub fn abre(mc: &Path, m: &Manifiesto, r: &Rutas, a: &Ajustes, c: &Cuenta, java: &Path) -> Result<Child> {
     let v = Version::lee(mc, m)?;
     fs::create_dir_all(r.base.join("nativos"))?;
+    fs::create_dir_all(r.juego())?;
     // El que no abre una ventana negra.
     let sin_consola = java.with_file_name("javaw.exe");
     let java = if sin_consola.is_file() { &sin_consola } else { java };
