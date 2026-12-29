@@ -67,7 +67,8 @@ fn abre_de_verdad() {
     while empezo.elapsed() < Duration::from_secs(300) && hijo.try_wait().unwrap().is_none() {
         std::thread::sleep(Duration::from_secs(2));
         let t = std::fs::read(&registro).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-        if t.contains("Sound engine started") {
+        // Lo último que carga antes del menú.
+        if t.contains("mob_effects.png-atlas") {
             llego = true;
             // Para que la captura agarre el menú.
             std::thread::sleep(Duration::from_secs(40));
@@ -79,7 +80,7 @@ fn abre_de_verdad() {
     let _ = hijo.wait();
     let (se_vio, no_abrio) = vigia.join().unwrap();
     let t = std::fs::read(&registro).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-    println!("{}", t.lines().take(60).collect::<Vec<_>>().join("\n"));
+    println!("{}", t.lines().rev().take(25).collect::<Vec<_>>().join("\n"));
     assert!(llego && vivo, "Minecraft no llegó al menú");
     if cfg!(windows) {
         assert!(se_vio && !no_abrio);

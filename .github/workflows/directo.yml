@@ -47,6 +47,13 @@ jobs:
           cargo test --locked -p zaza-nucleo --test directo -- --ignored --nocapture
           $r = $LASTEXITCODE
           Stop-Job $capturas
+          # La captura, también en el registro.
+          Add-Type -AssemblyName System.Drawing
+          if (Test-Path juego.png) {
+            $b = New-Object System.Drawing.Bitmap ([System.Drawing.Image]::FromFile("$pwd\juego.png")), 640, 480
+            $m = New-Object IO.MemoryStream; $b.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            "CAPTURA"; [Convert]::ToBase64String($m.ToArray()) -split '(.{4000})' | ? { $_ }; "FIN"
+          }
           exit $r
       - uses: actions/upload-artifact@v4
         if: always()
